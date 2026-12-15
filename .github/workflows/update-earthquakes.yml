@@ -23,7 +23,7 @@ jobs:
   update:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
     steps:
@@ -36,9 +36,10 @@ jobs:
       - name: 向中央氣象署抓地震報告
         env:
           CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
-          # 想加入小區域有感地震，改成 "E-A0015-001,E-A0016-001"
-          CWA_DATASETS: "E-A0015-001"
-          START_DATE: "2025-06-01"
+          # E-A0015-001 顯著有感地震報告、E-A0016-001 小區域有感地震報告
+          CWA_DATASETS: "E-A0015-001,E-A0016-001"
+          # 最早抓到哪一天（實際能抓多早取決於氣象署 API）
+          START_DATE: "2015-01-01"
         run: python earthquake/scripts/update_quakes.py
 
       - name: 有新資料才提交
