@@ -5,9 +5,9 @@
 金鑰從環境變數 CWA_API_KEY 讀取（在 GitHub Actions 由 Secrets 傳入）。
 
 可選的環境變數：
-  CWA_DATASETS  要抓的資料集，逗號分隔。預設 E-A0015-001（顯著有感地震報告）。
-                想連小區域有感地震也一起顯示，改成 E-A0015-001,E-A0016-001
-  START_DATE    最早保留到哪一天，預設 2025-06-01
+  CWA_DATASETS  要抓的資料集，逗號分隔。預設 E-A0015-001,E-A0016-001
+                （顯著有感地震報告＋小區域有感地震報告，即氣象署發布的全部地震報告）
+  START_DATE    最早保留到哪一天，預設 2015-01-01（實際能抓多早取決於氣象署 API）
 """
 import json
 import os
@@ -40,21 +40,34 @@ def int_rank(s):
     return INT_ORDER.index(s) if s in INT_ORDER else -1
 
 
+PAGE = 500
+
+
 def fetch(dataset, key, start):
-    params = {
-        "Authorization": key,
-        "format": "JSON",
-        "limit": "1000",
-        "timeFrom": start + "T00:00:00",
-    }
-    url = API.format(dataset) + "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "earthquake-map-updater"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        body = json.load(r)
-    if str(get(body, "success", default="true")).lower() != "true":
-        raise RuntimeError(f"{dataset} 回傳失敗：{json.dumps(body, ensure_ascii=False)[:300]}")
-    recs = get(body, "records", default={}) or {}
-    return get(recs, "Earthquake", default=[]) or []
+    """分頁抓取，直到氣象署不再回傳資料。"""
+    out, offset = [], 0
+    while offset < 50000:
+        params = {
+            "Authorization": key,
+            "format": "JSON",
+            "limit": str(PAGE),
+            "offset": str(offset),
+            "timeFrom": start + "T00:00:00",
+        }
+        url = API.format(dataset) + "?" + urllib.parse.urlencode(params)
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "earthquake-map-updater"})
+        with urllib.request.urlopen(req, timeout=90) as r:
+            body = json.load(r)
+        if str(get(body, "success", default="true")).lower() != "true":
+            raise RuntimeError(f"{dataset} 回傳失敗：{json.dumps(body, ensure_ascii=False)[:300]}")
+        recs = get(body, "records", default={}) or {}
+        page = get(recs, "Earthquake", default=[]) or []
+        out += page
+        if len(page) < PAGE:
+            break
+        offset += PAGE
+    print(f"{dataset}：取得 {len(out)} 筆")
+    return out
 
 
 def convert(e, dataset):
@@ -79,8 +92,9 @@ def convert(e, dataset):
                 counties[c] = inten
     areas = sorted(counties.items(), key=lambda kv: -int_rank(kv[1]))
     no = get(e, "EarthquakeNo", default="")
+    small = dataset == "E-A0016-001"
     return {
-        "no": str(no) if no not in (None, "") else f"{dataset}-{t}",
+        "no": ("S" if small else "") + (str(no) if no not in (None, "") else f"{dataset}-{t}"),
         "t": t[:16],
         "lat": round(float(lat), 3),
         "lon": round(float(lon), 3),
@@ -92,7 +106,7 @@ def convert(e, dataset):
         "areas": [[c, i] for c, i in areas],
         "web": get(e, "Web", default="") or "",
         "img": get(e, "ReportImageURI", default="") or "",
-        "small": dataset == "E-A0016-001",
+        "small": small,
     }
 
 
@@ -100,8 +114,8 @@ def main():
     key = os.environ.get("CWA_API_KEY", "").strip()
     if not key:
         sys.exit("找不到 CWA_API_KEY。請在 GitHub repo 的 Settings → Secrets and variables → Actions 新增。")
-    datasets = [s.strip() for s in os.environ.get("CWA_DATASETS", "E-A0015-001").split(",") if s.strip()]
-    start = os.environ.get("START_DATE", "2025-06-01")
+    datasets = [s.strip() for s in os.environ.get("CWA_DATASETS", "E-A0015-001,E-A0016-001").split(",") if s.strip()]
+    start = os.environ.get("START_DATE", "2015-01-01")
 
     old = {}
     try:
@@ -112,10 +126,17 @@ def main():
     except (FileNotFoundError, ValueError):
         pass
 
+    # 已經有資料時，只抓最近幾天，避免每次都重抓全部歷史
+    since = start
+    if old:
+        latest = max(q["t"][:10] for q in old.values())
+        since = max(start, (datetime.strptime(latest, "%Y-%m-%d") - timedelta(days=3)).strftime("%Y-%m-%d"))
+    print(f"從 {since} 開始抓取")
+
     merged = dict(old)
     got = 0
     for ds in datasets:
-        for e in fetch(ds, key, start):
+        for e in fetch(ds, key, since):
             q = convert(e, ds)
             if q and q["t"] >= start:
                 merged[q["no"]] = q
