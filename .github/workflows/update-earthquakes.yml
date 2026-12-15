@@ -1,1 +1,80 @@
+# 這個檔案必須放在 repo 最外層的 .github/workflows/ 裡，GitHub 才找得到
+# 地震地圖放在 repo 的 earthquake/ 資料夾
+name: 更新地震資料並發布網頁
 
+on:
+  schedule:
+    # 每 10 分鐘檢查一次氣象署（GitHub 的排程常會延遲幾分鐘）
+    - cron: "*/10 * * * *"
+  push:
+    branches: [main] # 你自己改 repo 裡任何網頁時也會重新發布
+  workflow_dispatch: # 可在 Actions 頁面按「Run workflow」手動執行
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: earthquakes
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: 向中央氣象署抓地震報告
+        env:
+          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
+          # 想加入小區域有感地震，改成 "E-A0015-001,E-A0016-001"
+          CWA_DATASETS: "E-A0015-001"
+          START_DATE: "2025-06-01"
+        run: python earthquake/scripts/update_quakes.py
+
+      - name: 有新資料才提交
+        id: commit
+        run: |
+          if git diff --quiet -- earthquake/data/earthquakes.json; then
+            echo "沒有新地震，不提交。"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add earthquake/data/earthquakes.json
+          git commit -m "更新地震資料 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: update
+    # 有新資料、手動執行、或你推送修改時才重新發布
+    if: >-
+      !cancelled() && (
+        github.event_name == 'push' ||
+        github.event_name == 'workflow_dispatch' ||
+        needs.update.outputs.changed == 'true')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }} # 取最新的 main，包含剛提交的資料
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: . # 發布整個 repo，之後放的其他資料夾也會一起上線
+      - id: deployment
+        uses: actions/deploy-pages@v5
