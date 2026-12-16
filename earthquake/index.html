@@ -33,6 +33,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items
 .eq.sel .selr{display:block;animation:spin 6s linear infinite;transform-box:fill-box;transform-origin:center}
 @keyframes pulse{0%{transform:scale(.6);opacity:.95}100%{transform:scale(2.6);opacity:0}}
 @keyframes spin{to{transform:rotate(360deg)}}
+#map.many .eq .ring{display:none}#map.many .eq .core{filter:none}#map.many .eq .halo{mix-blend-mode:normal;opacity:.5}
 @media(prefers-reduced-motion:reduce){.eq .ring{animation:none;opacity:0}.eq.sel .selr{animation:none}}
 .legend .sym{background:#0b2a45;border-radius:8px;flex:none}
 .zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
@@ -46,6 +47,7 @@ label{font-weight:500;display:block;margin-bottom:6px}
 input[type=range]{flex:1;accent-color:var(--acc);height:44px}
 input[type=number]{width:80px;font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 select{font-size:16px;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%;min-height:44px}
+.mchk{display:grid;gap:2px}.mchk label{display:flex;align-items:center;gap:10px;font-weight:400;margin:0;min-height:36px;cursor:pointer}.mchk input{width:20px;height:20px;accent-color:var(--acc);margin:0}.mchk .c{margin-left:auto;color:var(--mute);font-size:14px}
 .presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .presets button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
 .presets button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -90,8 +92,7 @@ footer a{color:inherit}
 <h2>顯示設定</h2>
 <label for="yr">年份</label>
 <select id="yr"><option value="">全部年份</option></select>
-<label style="margin-top:12px" id="mlab">地震規模</label>
-<div class="row" role="group" aria-labelledby="mlab" style="flex-wrap:nowrap"><select id="mmin" aria-label="最小規模" style="flex:1"><option value="0">不限下限</option><option value="2">M 2.0 以上</option><option value="3">M 3.0 以上</option><option value="4">M 4.0 以上</option><option value="5">M 5.0 以上</option><option value="6">M 6.0 以上</option><option value="7">M 7.0 以上</option></select><span aria-hidden="true">至</span><select id="mmax" aria-label="最大規模" style="flex:1"><option value="99">不限上限</option><option value="3">未滿 M 3.0</option><option value="4">未滿 M 4.0</option><option value="5">未滿 M 5.0</option><option value="6">未滿 M 6.0</option><option value="7">未滿 M 7.0</option></select></div>
+<fieldset id="mags" style="border:0;padding:0;margin:12px 0 0"><legend style="font-weight:500;padding:0;margin-bottom:6px">地震規模（可複選）</legend><div id="mbox" class="mchk"></div></fieldset>
 <p id="fcount" style="margin:6px 0 12px;font-size:14px;color:var(--mute)"></p>
 <label for="n">顯示地震筆數</label>
 <div class="row"><input type="range" id="nr" min="1" max="20" value="20" aria-label="地震筆數滑桿"><input type="number" id="n" min="1" max="20" value="20"></div>
@@ -106,7 +107,7 @@ footer a{color:inherit}
 </aside>
 </main>
 <section><h2 id="lt">目前顯示的地震</h2>
-<div class="scroll"><table><thead><tr><th>時間（台灣）</th><th>規模</th><th>深度</th><th>最大震度</th><th>震央位置</th></tr></thead><tbody id="tb"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>時間（台灣）</th><th>規模</th><th>深度</th><th>最大震度</th><th>震央位置</th></tr></thead><tbody id="tb"></tbody></table></div><p id="tbnote" style="color:var(--mute);font-size:14px;margin:8px 0 0"></p></section>
 <footer><span id="src">資料來源：中央氣象署開放資料平台。</span>衛星底圖：Esri World Imagery（Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community），以靜態影像供課堂教學使用。縣市界：<a href="https://github.com/dkaoster/taiwan-atlas">taiwan-atlas</a>（內政部國土測繪中心圖資）。</footer>
 <script src="d3.min.js"></script><script src="topojson-client.min.js"></script>
 <script>
@@ -135,8 +136,12 @@ $('zin').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1.6);
 $('zout').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.6);
 $('zreset').onclick=()=>svg.transition().duration(300).call(zoom.transform,d3.zoomIdentity);
 function countyOf(q){const f=feats.find(f=>d3.geoContains(f,[q.lon,q.lat]));return f?f.properties.COUNTYNAME.replace(/^台/,'臺'):null}
-let want=20;
-function pool(){const y=$('yr').value,lo=+$('mmin').value,hi=+$('mmax').value;return Q.filter(q=>(!y||q.t.startsWith(y))&&q.m>=lo&&q.m<hi)}
+const MB=[{lo:6,hi:99,t:'M 6.0 以上'},{lo:5,hi:6,t:'M 5.0 – 5.9'},{lo:4,hi:5,t:'M 4.0 – 4.9'},{lo:3,hi:4,t:'M 3.0 – 3.9'},{lo:0,hi:3,t:'未滿 M 3.0'}];
+$('mbox').innerHTML=MB.map((b,i)=>`<label><input type="checkbox" value="${i}" checked>${b.t}<span class="c" id="mc${i}"></span></label>`).join('');
+let want=Infinity,firstLoad=true;
+const mOn=()=>[...document.querySelectorAll('#mbox input:checked')].map(c=>MB[+c.value]);
+const inYear=()=>{const y=$('yr').value;return Q.filter(q=>!y||q.t.startsWith(y))};
+function pool(){const on=mOn();return inYear().filter(q=>on.some(b=>q.m>=b.lo&&q.m<b.hi))}
 function pick(){const n=+$('n').value,o=$('ord').value;const a=pool();if(o==='mag')a.sort((x,y)=>y.m-x.m||y.id-x.id||0);return a.slice(0,n)}
 function fitProj(w,h){
  const C=[120.94,23.7];proj.center(C).translate([0,0]).scale(1);
@@ -155,6 +160,8 @@ function draw(){
  gLab.selectAll('text').data(L).join('text').attr('class',d=>d.c).attr('x',d=>proj(d.p)[0]).attr('y',d=>proj(d.p)[1]).attr('text-anchor','middle').style('font-size',d=>(d.fs/k)+'px').text(d=>d.t);
  render();
 }
+const locOf=d=>{if(d.loc)return d.loc;if(d._c===undefined&&feats.length)d._c=countyOf(d)||'';return d._c?d._c+'（地震目錄）':'臺灣附近海域（地震目錄）'};
+const MAXROWS=300;
 function render(){
  shown=pick();
  const byR=[...shown].sort((a,b)=>b.m-a.m);
@@ -164,9 +171,9 @@ function render(){
   .on('pointermove',(e,d)=>{const b=wrap.getBoundingClientRect();tip.style.display='block';tip.textContent=`M ${d.m.toFixed(1)}・${d.t}`;tip.style.left=Math.min(e.clientX-b.left+12,b.width-170)+'px';tip.style.top=(e.clientY-b.top+12)+'px'})
   .on('pointerleave',()=>tip.style.display='none');
  if(sel&&!shown.some(s=>s.id===sel.id)){sel=null;showDetail()}
- const fy=$('yr').value,fm=[$('mmin'),$('mmax')].filter(s=>s.selectedIndex>0).map(s=>s.options[s.selectedIndex].text).join('、');
+ const fy=$('yr').value,on=mOn(),fm=on.length===MB.length?'':on.length?on.map(b=>b.t).join('、'):'未勾選規模';
  $('lt').textContent=`目前顯示的 ${shown.length} 筆地震（${[fy?fy+' 年':'',fm,$('ord').value==='mag'?'依規模排序':'依時間排序'].filter(Boolean).join('・')}）`;
- $('tb').innerHTML=shown.length?'':'<tr><td colspan="5" style="color:var(--mute)">沒有符合條件的地震，請調整年份或規模。</td></tr>';if(shown.length)$('tb').innerHTML=shown.map(d=>`<tr tabindex="0" data-id="${d.id}"${sel&&sel.id===d.id?' class="sel"':''}><td>${esc(d.t)}</td><td class="m"><span class="dot" style="background:${cOf(d.d)}"></span>${d.m.toFixed(1)}</td><td>${d.d} 公里</td><td>${esc(d.mi||'—')}</td><td>${esc(d.loc)}</td></tr>`).join('');
+ $('tb').innerHTML=shown.length?'':'<tr><td colspan="5" style="color:var(--mute)">沒有符合條件的地震，請調整年份或勾選規模。</td></tr>';svg.classed('many',shown.length>300);$('tbnote').textContent=shown.length>MAXROWS?`列表只列出前 ${MAXROWS} 筆，地圖上顯示全部 ${shown.length} 筆。`:'';if(shown.length)$('tb').innerHTML=shown.slice(0,MAXROWS).map(d=>`<tr tabindex="0" data-id="${d.id}"${sel&&sel.id===d.id?' class="sel"':''}><td>${esc(d.t)}</td><td class="m"><span class="dot" style="background:${cOf(d.d)}"></span>${d.m.toFixed(1)}</td><td>${d.d} 公里</td><td>${esc(d.mi||'—')}</td><td>${esc(locOf(d))}</td></tr>`).join('');
  [...document.querySelectorAll('#pre button')].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.n===shown.length)));
 }
 function select(d){sel=d;gLand.selectAll('path').classed('hit',f=>d&&d3.geoContains(f,[d.lon,d.lat]));gEq.selectAll('g.eq').classed('sel',c=>d&&c.id===d.id);gEq.selectAll('g.eq.sel').raise();
@@ -176,27 +183,27 @@ function showDetail(){const d=sel,el=$('detail');
  const c=countyOf(d);
  el.innerHTML=`<h2>地震資料</h2><div class="mag">M ${d.m.toFixed(1)}<small>${esc(d.mt.toUpperCase())}</small></div>
  <dl><dt>發生時間</dt><dd>${esc(d.t)}（台灣時間）</dd>
- <dt>震央位置</dt><dd>${esc(d.loc)}</dd>
+ <dt>震央位置</dt><dd>${esc(locOf(d))}</dd>
  <dt>所在區域</dt><dd>${c?esc(c)+'（陸地）':'海域'}</dd>
  <dt>震央座標</dt><dd>北緯 ${d.lat.toFixed(2)}°、東經 ${d.lon.toFixed(2)}°</dd>
  <dt>震源深度</dt><dd>${d.d} 公里・<span style="color:${cOf(d.d)}">●</span> ${dName(d.d)}地震</dd>
- <dt>地震規模</dt><dd>${d.m.toFixed(1)}</dd>${META.source==='CWA'?`<dt>報告類型</dt><dd>${d.small?'小區域有感地震':'顯著有感地震'}</dd>`:''}${d.mi?`<dt>最大震度</dt><dd>${esc(d.mi)}</dd>`:''}${d.areas&&d.areas.length?`<dt>各地震度</dt><dd>${d.areas.map(a=>esc(a[0])+' '+esc(a[1])).join('、')}</dd>`:''}</dl>${d.web&&/^https:\/\//.test(d.web)?`<p style="margin:10px 0 0;font-size:14px"><a href="${esc(d.web)}" target="_blank" rel="noopener" style="color:inherit">氣象署地震報告 ↗</a></p>`:''}`}
-function setupCount(){const N=pool().length,P=[...new Set([10,20,40].filter(n=>n<N).concat(N>0?[N]:[]))];$('pre').innerHTML=P.map(n=>`<button data-n="${n}">${n===N?'全部 '+N:n+' 筆'}</button>`).join('');$('nr').max=Math.max(N,1);$('n').max=Math.max(N,1);$('nr').disabled=$('n').disabled=!N;const v=N?Math.min(want,N):0;$('n').value=v;$('nr').value=v;$('fcount').textContent=`符合條件的地震共 ${N} 筆`}
-function years(){const ys=[...new Set(Q.map(q=>q.t.slice(0,4)))].sort().reverse(),cur=$('yr').value;$('yr').innerHTML='<option value="">全部年份</option>'+ys.map(y=>`<option value="${y}">${y} 年（${Q.filter(q=>q.t.startsWith(y)).length} 筆）</option>`).join('');$('yr').value=ys.includes(cur)?cur:''}
+ <dt>地震規模</dt><dd>${d.m.toFixed(1)}</dd>${META.source==='CWA'?`<dt>資料類型</dt><dd>${d.cat?'地震目錄（無震度資料）':d.small?'小區域有感地震報告':'顯著有感地震報告'}</dd>`:''}${d.mi?`<dt>最大震度</dt><dd>${esc(d.mi)}</dd>`:''}${d.areas&&d.areas.length?`<dt>各地震度</dt><dd>${d.areas.map(a=>esc(a[0])+' '+esc(a[1])).join('、')}</dd>`:''}</dl>${d.web&&/^https:\/\//.test(d.web)?`<p style="margin:10px 0 0;font-size:14px"><a href="${esc(d.web)}" target="_blank" rel="noopener" style="color:inherit">氣象署地震報告 ↗</a></p>`:''}`}
+function setupCount(){const N=pool().length,P=[...new Set([10,20,40].filter(n=>n<N).concat(N>0?[N]:[]))];$('pre').innerHTML=P.map(n=>`<button data-n="${n}">${n===N?'全部 '+N:n+' 筆'}</button>`).join('');$('nr').max=Math.max(N,1);$('n').max=Math.max(N,1);$('nr').disabled=$('n').disabled=!N;const v=N?Math.min(want,N):0;$('n').value=v;$('nr').value=v;$('fcount').textContent=`符合條件的地震共 ${N} 筆`;const yq=inYear();MB.forEach((b,i)=>$('mc'+i).textContent=yq.filter(q=>q.m>=b.lo&&q.m<b.hi).length+' 筆')}
+function years(){const ys=[...new Set(Q.map(q=>q.t.slice(0,4)))].sort().reverse(),cur=$('yr').value;$('yr').innerHTML='<option value="">全部年份</option>'+ys.map(y=>`<option value="${y}">${y} 年（${Q.filter(q=>q.t.startsWith(y)).length} 筆）</option>`).join('');$('yr').value=firstLoad?(ys[0]||''):ys.includes(cur)?cur:'';firstLoad=false}
 function refilter(){setupCount();if(feats.length)render()}
 $('pre').onclick=e=>{const b=e.target.closest('button');if(b)setN(+b.dataset.n)};
-function setN(v){const N=pool().length;v=Math.max(1,Math.min(N||1,Math.round(v)||1));want=v;$('n').value=v;$('nr').value=v;try{localStorage.setItem('twq-n',v)}catch(_){};render()}
+function setN(v){const N=pool().length;v=Math.max(1,Math.min(N||1,Math.round(v)||1));want=v>=N?Infinity:v;$('n').value=v;$('nr').value=v;render()}
 $('nr').oninput=e=>setN(e.target.value);$('n').onchange=e=>setN(e.target.value);
 $('ord').onchange=render;
 $('yr').onchange=refilter;
-$('mmin').onchange=$('mmax').onchange=e=>{if(+$('mmin').value>=+$('mmax').value){const o=e.target===$('mmin')?$('mmax'):$('mmin');o.selectedIndex=0}refilter()};
+$('mbox').onchange=refilter;
 $('tb').onclick=e=>{const r=e.target.closest('tr');if(r)select(Q[+r.dataset.id])};
 $('tb').onkeydown=e=>{if(e.key==='Enter'){const r=e.target.closest('tr');if(r)select(Q[+r.dataset.id])}};
 svg.on('click',()=>{select(null)});
-try{const s=+localStorage.getItem('twq-n');if(s>0)want=s}catch(_){}
-function intro(){const n=Q.length,cwa=META.source==='CWA',first=n?Q[n-1].t.slice(0,10):'',east=Q.filter(q=>q.lon>=121.5).length;
- $('intro').textContent=n?`台灣位在歐亞板塊與菲律賓海板塊的交界帶。下圖列出 ${first} 以來${cwa?'中央氣象署發布的 '+n+' 起有感地震報告':'台灣及周邊海域 '+n+' 起規模 4.5 以上的地震'}，其中 ${east} 起發生在東經 121.5 度以東。可依年份與規模篩選、調整筆數，再點選光點看震央、深度與規模。`:'目前沒有地震資料。';
- $('src').textContent=cwa?`資料來源：中央氣象署開放資料平台（${(META.datasets||[]).includes('E-A0016-001')?'顯著有感及小區域有感地震報告':'顯著有感地震報告'}），規模為芮氏規模 ML，每 10 分鐘自動檢查更新，最後更新 ${META.updated||''}（台灣時間）。`:`資料來源：美國地質調查所（USGS）地震目錄（範例資料，設定好氣象署金鑰後會自動換成氣象署資料）。`;}
+
+function intro(){const n=Q.length,cwa=META.source==='CWA',first=n?Q[n-1].t.slice(0,10):'',east=Q.filter(q=>q.lon>=121.5).length,nc=Q.filter(q=>q.cat).length;
+ $('intro').textContent=n?`台灣位在歐亞板塊與菲律賓海板塊的交界帶。下圖收錄 ${first} 以來${cwa?'中央氣象署的 '+n+' 筆地震資料':'台灣及周邊海域 '+n+' 起規模 4.5 以上的地震'}，其中 ${east} 起發生在東經 121.5 度以東。可依年份與規模篩選、調整筆數，再點選光點看震央、深度與規模。`:'目前沒有地震資料。';
+ $('src').textContent=cwa?`資料來源：中央氣象署開放資料平台（${(META.datasets||[]).includes('E-A0016-001')?'顯著有感及小區域有感地震報告':'顯著有感地震報告'}，每 10 分鐘自動檢查更新）${nc?`；以及中央氣象署地震目錄（GDMS，規模 ML 3.0 以上，共 ${nc} 筆，沒有震度資料）`:''}。規模皆為芮氏規模 ML。最後更新 ${META.updated||''}（台灣時間）。`:`資料來源：美國地質調查所（USGS）地震目錄（範例資料，設定好氣象署金鑰後會自動換成氣象署資料）。`;}
 function loadQuakes(){return fetch('data/earthquakes.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw r.status;return r.json()}).then(j=>{
  const keep=sel&&sel.no;META=j;Q=(j.quakes||[]).slice().sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);Q.forEach((q,i)=>q.id=i);
  years();setupCount();intro();sel=keep?Q.find(q=>q.no===keep)||null:null;if(feats.length){render();select(sel)}
