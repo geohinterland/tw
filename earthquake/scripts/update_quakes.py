@@ -7,7 +7,9 @@
 可選的環境變數：
   CWA_DATASETS  要抓的資料集，逗號分隔。預設 E-A0015-001,E-A0016-001
                 （顯著有感地震報告＋小區域有感地震報告，即氣象署發布的全部地震報告）
-  START_DATE    最早保留到哪一天，預設 2015-01-01（實際能抓多早取決於氣象署 API）
+  START_DATE    最早保留到哪一天，預設 2025-01-01
+注意：氣象署 datastore API 只保留最近一段時間的報告，更早的資料要靠
+data/earthquakes.json 裡已累積的內容。
 """
 import json
 import os
@@ -101,7 +103,7 @@ def convert(e, dataset):
         "d": round(float(depth), 1),
         "m": round(float(m), 1),
         "mt": "ML",
-        "loc": str(get(epi, "Location", default="") or "").strip(),
+        "loc": " ".join(str(get(epi, "Location", default="") or "").split()),
         "mi": areas[0][1] if areas else "",
         "areas": [[c, i] for c, i in areas],
         "web": get(e, "Web", default="") or "",
@@ -115,27 +117,28 @@ def main():
     if not key:
         sys.exit("找不到 CWA_API_KEY。請在 GitHub repo 的 Settings → Secrets and variables → Actions 新增。")
     datasets = [s.strip() for s in os.environ.get("CWA_DATASETS", "E-A0015-001,E-A0016-001").split(",") if s.strip()]
-    start = os.environ.get("START_DATE", "2015-01-01")
+    start = os.environ.get("START_DATE", "2025-01-01")
 
-    old = {}
+    old, extra = {}, {}
     try:
         with open(OUT, encoding="utf-8") as f:
             prev = json.load(f)
         if prev.get("source") == "CWA":  # 第一次執行時丟掉範例用的 USGS 資料
             old = {q["no"]: q for q in prev.get("quakes", [])}
+            extra = {k: v for k, v in prev.items() if k not in ("quakes", "updated")}
     except (FileNotFoundError, ValueError):
         pass
-
-    # 已經有資料時，只抓最近幾天，避免每次都重抓全部歷史
-    since = start
-    if old:
-        latest = max(q["t"][:10] for q in old.values())
-        since = max(start, (datetime.strptime(latest, "%Y-%m-%d") - timedelta(days=3)).strftime("%Y-%m-%d"))
-    print(f"從 {since} 開始抓取")
 
     merged = dict(old)
     got = 0
     for ds in datasets:
+        # 這個資料集已有資料時，只抓最近幾天；還沒有就從 START_DATE 抓
+        small = ds == "E-A0016-001"
+        mine = [q["t"][:10] for q in old.values() if not q.get("cat") and bool(q.get("small")) == small]
+        since = start
+        if mine:
+            since = max(start, (datetime.strptime(max(mine), "%Y-%m-%d") - timedelta(days=3)).strftime("%Y-%m-%d"))
+        print(f"{ds}：從 {since} 開始抓取")
         for e in fetch(ds, key, since):
             q = convert(e, ds)
             if q and q["t"] >= start:
@@ -144,16 +147,19 @@ def main():
     if not merged:
         sys.exit("氣象署沒有回傳任何地震資料，保留原檔案不動。")
 
-    quakes = sorted(merged.values(), key=lambda q: q["t"], reverse=True)
+    # 新的地震報告如果和匯入的地震目錄是同一個地震，刪掉目錄那筆
+    from import_catalog import drop_catalog_duplicates
+    quakes = drop_catalog_duplicates(sorted(merged.values(), key=lambda q: q["t"], reverse=True))
     new_ids = set(merged) - set(old)
-    if not new_ids and old and all(merged[k] == old[k] for k in old):
+    if not new_ids and len(quakes) == len(merged) and old and all(merged[k] == old[k] for k in old):
         print(f"抓到 {got} 筆，沒有新資料。")
         return
 
     out = {
+        **extra,
         "source": "CWA",
         "datasets": datasets,
-        "start": start,
+        "start": min(start, extra.get("start", start)),
         "updated": datetime.now(TW).strftime("%Y-%m-%d %H:%M"),
         "quakes": quakes,
     }
