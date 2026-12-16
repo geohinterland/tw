@@ -21,7 +21,6 @@ concurrency:
 
 jobs:
   update:
-    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -33,13 +32,20 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: 匯入 earthquake/catalog/ 裡的地震目錄（沒有檔案就略過）
+        env:
+          CATALOG_MIN_ML: "3.0" # 只匯入規模 ML 3.0 以上
+        run: python earthquake/scripts/import_catalog.py
+
       - name: 向中央氣象署抓地震報告
+        # 你推送修改時，抓資料失敗也照樣提交匯入結果並發布
+        continue-on-error: ${{ github.event_name == 'push' }}
         env:
           CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
           # E-A0015-001 顯著有感地震報告、E-A0016-001 小區域有感地震報告
           CWA_DATASETS: "E-A0015-001,E-A0016-001"
-          # 最早抓到哪一天（實際能抓多早取決於氣象署 API）
-          START_DATE: "2015-01-01"
+          # 最早保留到哪一天
+          START_DATE: "2025-01-01"
         run: python earthquake/scripts/update_quakes.py
 
       - name: 有新資料才提交
