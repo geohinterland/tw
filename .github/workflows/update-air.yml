@@ -1,0 +1,80 @@
+# 這個檔案必須放在 repo 最外層的 .github/workflows/ 裡，GitHub 才找得到
+# 空氣品質地圖放在 repo 的 air/ 資料夾
+name: 更新空氣品質資料並發布網頁
+
+on:
+  schedule:
+    # 環境部每小時發布一次，每 30 分鐘檢查一次，避免錯過延遲發布的資料
+    - cron: "20,50 * * * *"
+  workflow_dispatch: # 可在 Actions 頁面按「Run workflow」手動執行
+  # 你推送修改時，地震那個工作流程會重新發布整個 repo，這裡就不重複發布
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: air
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: 向環境部抓空氣品質指標
+        env:
+          MOENV_API_KEY: ${{ secrets.MOENV_API_KEY }}
+          KEEP_DAYS: "3" # 網頁可以播放最近幾天的逐時變化
+        run: python air/scripts/update_aqi.py
+
+      - name: 有新資料才提交
+        id: commit
+        run: |
+          if git diff --quiet -- air/data/aqi.json; then
+            echo "沒有新資料，不提交。"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add air/data/aqi.json
+          git commit -m "更新空氣品質資料 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          # 地震流程可能剛好也推送了，先合併再推
+          git pull --rebase origin "${{ github.ref_name }}"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: update
+    if: >-
+      !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        needs.update.outputs.changed == 'true')
+    runs-on: ubuntu-latest
+    # 和地震流程共用同一個排隊名稱，兩邊不會同時發布而互相衝突
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }} # 取最新的 main，包含剛提交的資料
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: . # 發布整個 repo
+      - id: deployment
+        uses: actions/deploy-pages@v5
