@@ -69,13 +69,14 @@ def fetch(dataset, key):
 
 
 def hour_of(s):
-    """ObsTime 轉成整點字串；不是整點的觀測（例如 12:10）回傳 None。"""
+    """ObsTime 轉成所屬的整點。雨量站每 10 分鐘更新一次（例如 15:20），歸到 15:00 這一格；
+    同一個小時只保留第一次抓到的資料。"""
     t = str(dig(s, "ObsTime", "DateTime") or "")[:16].replace("T", " ")
     try:
         dt = datetime.strptime(t, "%Y-%m-%d %H:%M")
     except ValueError:
         return None
-    return dt.strftime("%Y-%m-%d %H:00") if dt.minute == 0 else None
+    return dt.strftime("%Y-%m-%d %H:00")
 
 
 def geo(s):
@@ -112,6 +113,8 @@ def encode(stations, frames, now):
         o = {"t": f["t"]}
         if f.get("T"):
             o["T"] = [f["T"].get(ids[i]) for i in tix]
+        if "R1" in f or "R24" in f:
+            o["r"] = 1  # 這個小時有抓到雨量（沒有列出的雨量站＝沒下雨）
         for k in ("R1", "R24"):
             if f.get(k):
                 o[k] = {str(ix[s]): v for s, v in f[k].items() if s in ix}
@@ -138,9 +141,9 @@ def decode(data):
         o = {"t": f["t"]}
         if f.get("T"):
             o["T"] = {ids[i]: v for i, v in zip(tix, f["T"]) if v is not None}
-        for k in ("R1", "R24"):
-            if f.get(k):
-                o[k] = {ids[int(i)]: v for i, v in f[k].items()}
+        if f.get("r") or f.get("R1") or f.get("R24"):
+            for k in ("R1", "R24"):
+                o[k] = {ids[int(i)]: v for i, v in (f.get(k) or {}).items()}
         frames[f["t"]] = o
     return stations, frames
 
@@ -160,6 +163,8 @@ def main():
         data = {}
     stations, frames = decode(data)  # 站號 → 基本資料；整點 → {"t":..., "T":{站號:氣溫}, "R1":{...}, "R24":{...}}
     old_latest = data.get("latest")
+    sig = lambda fr: {(t, bool(f.get("T")), "R1" in f or "R24" in f) for t, f in fr.items()}
+    old_sig = sig(frames)
 
     wx = []
     for ds in ("O-A0001-001", "O-A0003-001"):
@@ -222,8 +227,8 @@ def main():
     if not newest:
         print("這次抓到的都不是整點觀測，等下一次。")
         return
-    if old_latest and newest <= old_latest:
-        print(f"還沒有新的整點（最新仍是 {old_latest}），不更新檔案。")
+    if old_latest and sig(frames) <= old_sig:
+        print(f"還沒有新的整點資料（最新仍是 {old_latest}），不更新檔案。")
         return
 
     cutoff = (datetime.strptime(newest, "%Y-%m-%d %H:%M") - timedelta(days=keep)).strftime("%Y-%m-%d %H:%M")
