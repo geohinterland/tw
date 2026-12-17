@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """從 Open-Meteo 抓台灣周邊的風場網格（地面 10 公尺風），寫入 data/wind.json，
-給網頁畫類似 Windy 的風場動畫。
+給網頁畫類似 Windy 的風場動畫，同時抓海平面氣壓（pressure_msl）畫等壓線。
 
 Open-Meteo 是免費、免金鑰的國際氣象資料服務，整合各國氣象機構的數值模式
 （包含 ECMWF、日本氣象廳、美國 NOAA GFS 等）。非商業用途免費。
@@ -30,7 +30,7 @@ def fetch(points):
     params = {
         "latitude": ",".join(f"{la:.2f}" for la, lo in points),
         "longitude": ",".join(f"{lo:.2f}" for la, lo in points),
-        "hourly": "wind_speed_10m,wind_direction_10m",
+        "hourly": "wind_speed_10m,wind_direction_10m,pressure_msl",
         "wind_speed_unit": "ms",
         "timezone": "Asia/Taipei",
         "past_days": str(PAST_DAYS),
@@ -67,9 +67,11 @@ def main():
     keep = [i for i, t in enumerate(times) if t <= now]
     if not keep:
         sys.exit("Open-Meteo 沒有回傳到現在為止的資料。")
-    U, V = [], []
+    U, V, PR = [], [], []
     for i in keep:
         u, v = [], []
+        PR.append([None if p["hourly"].get("pressure_msl", [None] * (i + 1))[i] is None
+                   else round(p["hourly"]["pressure_msl"][i] * 10) for p in res])  # 海平面氣壓，單位 0.1 hPa
         for p in res:
             s = p["hourly"]["wind_speed_10m"][i]
             d = p["hourly"]["wind_direction_10m"][i]
@@ -87,6 +89,7 @@ def main():
         "times": [times[i] for i in keep],
         "u": U,
         "v": V,
+        "p": PR,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     tmp = OUT + ".tmp"
