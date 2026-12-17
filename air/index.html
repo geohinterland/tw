@@ -2,8 +2,8 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>台灣空氣品質與天氣互動式地圖</title>
-<meta name="claude:search" content="台灣空氣品質（AQI）、氣溫與雨量的互動式地圖，以衛星影像為底圖，測站依官方色階上色，並有類似 Windy 的風場流線動畫。可切換測站、內插分布面與縣市平均，用時間軸播放逐時變化。">
-<meta name="description" content="環境部空氣品質指標（AQI）與中央氣象署氣溫、雨量觀測的互動式地圖，依官方色階配色，可切換測站、內插分布面、縣市平均三種呈現方式，並播放最近幾天的逐時變化。">
+<meta name="claude:search" content="台灣空氣品質（AQI）、氣溫與雨量的互動式地圖，以衛星影像為底圖，測站依官方色階上色，並有類似 Windy 的風場流線動畫。資料以內插的連續分布面呈現，測站可開關，並用時間軸播放逐時變化。">
+<meta name="description" content="環境部空氣品質指標（AQI）與中央氣象署氣溫、雨量觀測的互動式地圖，依官方色階配色，以內插分布面呈現，測站可開關，並播放最近幾天的逐時變化。">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -100,9 +100,8 @@ footer a{color:inherit}
 <button data-l="aqi" aria-pressed="true">空氣品質 AQI</button><button data-l="temp" aria-pressed="false">氣溫</button>
 <button data-l="r1" aria-pressed="false">時雨量（1 小時）</button><button data-l="r24" aria-pressed="false">24 小時雨量</button></div>
 <h2>顯示方式</h2>
-<div class="seg" id="mode" role="group" aria-label="呈現方式">
-<button data-m="st" aria-pressed="true">測站</button><button data-m="surf" aria-pressed="false">分布面</button><button data-m="county" aria-pressed="false">縣市平均</button></div>
-<p id="mnote" style="margin:8px 0 0;font-size:14px;color:var(--mute)"></p>
+<p id="mnote" style="margin:0;font-size:14px;color:var(--mute)">彩色的分布面是用各測站數值以反距離加權法（IDW）推估出來的連續分布，測站少的山區誤差較大。</p>
+<label class="chk"><input type="checkbox" id="stOn" checked>顯示測站</label>
 <label class="chk"><input type="checkbox" id="vals">在測站上顯示數值</label>
 <label class="chk"><input type="checkbox" id="flowon" checked>風場動畫（白色流線＝風的流動，越快越長）</label>
 <label class="chk"><input type="checkbox" id="wind">空品測站風向箭頭（指向風吹去的方向）</label>
@@ -185,7 +184,7 @@ function setLayerData(){
 }
 const curT=()=>FR[fi]?FR[fi].t:'';
 
-let mode='st',sel=null,feats=[],nation=null,k=1,timer=null;
+let mode='surf',sel=null,feats=[],nation=null,k=1,timer=null;
 const svg=d3.select('#map'),wrap=$('wrap'),tip=$('tip');
 const defs=svg.append('defs'),clip=defs.append('clipPath').attr('id','landclip').append('path');
 const gRoot=svg.append('g'),gSat=gRoot.append('image').attr('href','sat.jpg').attr('preserveAspectRatio','none'),
@@ -270,7 +269,7 @@ function render(){
  gLand.selectAll('path').style('cursor',mode==='county'?'pointer':null).classed('hit',ft=>sel&&sel.county===cName(ft));
  surface();
  // 測站
- const showSt=mode!=='county',vals=$('vals').checked,many=ST.length>300;
+ const showSt=$('stOn').checked,vals=$('vals').checked&&showSt,many=ST.length>300;
  const r=vals?11:many?4.2:6.5;
  const order=s=>{const v=val(s,f);return v==null?-1e9:v};
  const data=showSt?[...ST].sort((a,b)=>order(a)-order(b)):[];
@@ -278,7 +277,7 @@ function render(){
   .attr('transform',place).order()
   .classed('sel',d=>sel&&sel.id===d.id)
   .each(function(d){const a=val(d,f),l=colOf(a),g=d3.select(this),dry=Ly.rain&&a===0;
-   g.select('circle.b').attr('r',dry?(vals?6:2.2):(mode==='surf'&&!vals?Math.min(r,4.2):r)).attr('fill',dry?'rgba(255,255,255,.55)':l.c).attr('stroke-width',dry?0:1.6);
+   g.select('circle.b').attr('r',dry?(vals?6:2.2):(!vals?Math.min(r,4.2):r)).attr('fill',dry?'rgba(255,255,255,.55)':l.c).attr('stroke-width',dry?0:1.6);
    g.select('circle.selr').attr('r',r+5);
    const tx=a==null?'—':Ly.dec&&Math.abs(a)<100?a.toFixed(LY==='temp'?0:a<10?1:0):Math.round(a);
    g.select('text').attr('fill',dry?'#10202e':l.k).style('font-size',(String(tx).length>=3?8.5:10.5)+'px').text(vals&&!dry?tx:'')})
@@ -345,7 +344,7 @@ const dirName=v=>v==null?'風向不明':DIRS[Math.round(v/22.5)%16]+'風';
 const RAINCLS=v=>v>=500?'超大豪雨等級':v>=350?'大豪雨等級':v>=200?'豪雨等級':v>=80?'大雨等級':'';
 function showDetail(){
  const el=$('detail'),d=sel,Ly=lay(),f=FR[fi];
- if(!d){el.innerHTML=`<h2>${mode==='county'?'縣市資料':'測站資料'}</h2><p class="empty">${mode==='county'?'點選地圖上的縣市。':'點選地圖上的測站或下方列表中的一個測站。'}</p>`;return}
+ if(!d){el.innerHTML=`<h2>${mode==='county'?'縣市資料':'測站資料'}</h2><p class="empty">${$('stOn').checked?'點選地圖上的測站或下方列表中的一個測站。':'目前隱藏測站。勾選「顯示測站」後可點選測站，也可以直接點下方列表。'}</p>`;return}
  const box=v=>{const l=v==null?NA:Ly.col(v);return `<div class="num" style="background:${l.c==='transparent'?'var(--bg)':l.c};color:${l.c==='transparent'?'var(--ink)':l.k}">${v??'—'}</div>`};
  if(d.county){const a=countyAvg(d.county),ss=ST.filter(s=>s.c===d.county).sort((x,y)=>(val(y,f)??-1e9)-(val(x,f)??-1e9));
   el.innerHTML=`<h2>${esc(d.county)}</h2><div class="big">${box(a&&a.avg)}<div class="lv">${LY==='aqi'?(a?Ly.col(a.avg).t:'無資料'):Ly.short+' 平均'+(Ly.unit?'（'+Ly.unit+'）':'')}<div style="font-weight:400;font-size:14px;color:var(--mute)">縣市內 ${a?a.n:0} 個測站的平均${a&&LY!=='aqi'?`，最高 ${a.max} ${Ly.unit}`:''}</div></div></div>
@@ -442,25 +441,21 @@ function explain(){
 }
 
 /* ===== 操作 ===== */
-const MN={st:'每個圓點是一個測站，顏色代表數值的等級。',surf:'用各測站數值以反距離加權法（IDW）推估測站之間的數值，只是估計，測站少的山區誤差較大。',county:'把同一縣市所有測站的數值平均後上色，點選縣市看各站數值。'};
-function setMode(m){mode=m;document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));$('mnote').textContent=MN[m];$('vals').disabled=m==='county';
- if(m==='county'&&sel&&sel.id)sel={county:sel.c};else if(m!=='county'&&sel&&sel.county)sel=null;render()}
 function setLayer(l){
  if(l!=='aqi'&&!WX){$('lgn').textContent='氣溫與雨量資料還沒有準備好。';return}
  stop();const keep=sel&&sel.id?null:sel;LY=l;sel=keep;surfKey='';
  document.querySelectorAll('#layers button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.l===l)));
  setLayerData();explain();intro();render()}
 $('layers').onclick=e=>{const b=e.target.closest('button');if(b)setLayer(b.dataset.l)};
-$('mode').onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)};
-$('vals').onchange=render;$('wind').onchange=render;$('flowon').onchange=()=>{flowReset();setWind()};
+$('vals').onchange=render;$('stOn').onchange=()=>{$('vals').disabled=!$('stOn').checked;if(!$('stOn').checked&&sel&&sel.id)sel=null;render()};$('wind').onchange=render;$('flowon').onchange=()=>{flowReset();setWind()};
 $('tr').oninput=e=>{fi=+e.target.value;render()};
 $('now').onclick=()=>{stop();fi=FR.length-1;$('tr').value=fi;render()};
 function stop(){if(timer){clearInterval(timer);timer=null;$('play').textContent='▶';$('play').setAttribute('aria-label','播放逐時變化')}}
 $('play').onclick=()=>{if(timer)return stop();if(fi>=FR.length-1)fi=0;$('play').textContent='❚❚';$('play').setAttribute('aria-label','暫停');
- timer=setInterval(()=>{if(fi>=FR.length-1)return stop();fi++;$('tr').value=fi;render()},mode==='surf'?700:450)};
+ timer=setInterval(()=>{if(fi>=FR.length-1)return stop();fi++;$('tr').value=fi;render()},650)};
 $('tb').onclick=e=>{const r=e.target.closest('tr');if(r)pick(r.dataset.id)};
 $('tb').onkeydown=e=>{if(e.key==='Enter'){const r=e.target.closest('tr');if(r)pick(r.dataset.id)}};
-function pick(id){const s=ST.find(s=>s.id===id);if(!s)return;if(mode==='county')setMode('st');select(s);$('wrap').scrollIntoView({behavior:'smooth',block:'nearest'})}
+function pick(id){const s=ST.find(s=>s.id===id);if(!s)return;if(!$('stOn').checked){$('stOn').checked=true;$('vals').disabled=false}select(s);$('wrap').scrollIntoView({behavior:'smooth',block:'nearest'})}
 svg.on('click',()=>select(null));
 
 function intro(){
@@ -471,7 +466,7 @@ function intro(){
  if(LY==='aqi'){const bad=vs.filter(p=>p.v>100).length;$('intro').textContent=`${f.t} 全台 ${vs.length} 個空品測站中，有 ${bad} 站的 AQI 超過 100（對敏感族群不健康以上）。平均最高的縣市是${name(cs.slice(0,2))}，最低的是${name(cs.slice(-2).reverse())}。`}
  else if(LY==='temp'){const mx=d3.greatest(vs,p=>p.v),mn=d3.least(vs,p=>p.v);$('intro').textContent=`${f.t} 全台 ${vs.length} 個氣象站，最高溫在${mx.s.c}${mx.s.n}（${mx.v}°C），最低溫在${mn.s.c}${mn.s.n}（${mn.v}°C，海拔 ${Math.round(mn.s.alt??0)} 公尺）。`}
  else{const wet=vs.filter(p=>p.v>0),mx=d3.greatest(vs,p=>p.v);$('intro').textContent=`${f.t} 全台 ${vs.length} 個雨量站中，有 ${wet.length} 站${LY==='r1'?'在過去 1 小時':'在過去 24 小時'}有降雨${mx&&mx.v>0?`，最大在${mx.s.c}${mx.s.n}（${mx.v} 毫米）`:''}。`}
- $('intro').textContent+=` 可切換資料與呈現方式，或按 ▶ 播放最近 ${FR.length} 小時的變化。`;
+ $('intro').textContent+=` 可切換資料、開關測站，或按 ▶ 播放最近 ${FR.length} 小時的變化。`;
  const sa=A?.source==='SAMPLE',sw=WX?.source==='SAMPLE';
  $('demo').style.display=(LY==='aqi'?sa:sw)?'block':'none';
  $('demo').innerHTML=LY==='aqi'?'目前顯示的是<b>示意資料</b>，測站位置為約略位置、數值為虛構，只用來預覽版面。依說明設定好環境部 API 金鑰後，會自動換成環境部的即時監測資料。':'目前顯示的是<b>示意資料</b>，測站位置和數值都是虛構的，只用來預覽版面。自動更新流程第一次執行後，會換成中央氣象署的即時觀測資料。';
@@ -501,7 +496,7 @@ function loadAll(first){
   surfKey='';if(first)explain();intro();render()})}
 fetch('counties.json').then(r=>r.json()).then(topo=>{
  feats=topojson.feature(topo,topo.objects.counties).features;nation=topojson.feature(topo,topo.objects.nation);
- setMode('st');draw();
+ draw();
 });
 loadAll(true);
 setInterval(()=>{if(!timer)loadAll(false)},10*60*1000);
