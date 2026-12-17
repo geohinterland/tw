@@ -1,10 +1,10 @@
 # 這個檔案必須放在 repo 最外層的 .github/workflows/ 裡，GitHub 才找得到
-# 空氣品質地圖放在 repo 的 air/ 資料夾
+# 空氣品質與天氣地圖放在 repo 的 air/ 資料夾
 name: 更新空氣品質與天氣資料並發布網頁
 
 on:
   schedule:
-    # 環境部每小時發布一次，每 30 分鐘檢查一次，避免錯過延遲發布的資料
+    # 環境部、氣象署每小時發布一次，每 30 分鐘檢查一次，避免錯過延遲發布的資料
     - cron: "20,50 * * * *"
   workflow_dispatch: # 可在 Actions 頁面按「Run workflow」手動執行
   # 你推送修改時，地震那個工作流程會重新發布整個 repo，這裡就不重複發布
@@ -45,7 +45,7 @@ jobs:
           KEEP_DAYS: "3"
         run: python air/scripts/update_weather.py
 
-      - name: 向 Open-Meteo 抓風場網格（有新的一小時、手動執行或還沒有風場檔時才抓）
+      - name: 向 Open-Meteo 抓風場與海平面氣壓網格（有新的一小時、手動執行或還沒有風場檔時才抓）
         continue-on-error: true # 風場抓不到時，空氣品質照樣更新
         env:
           KEEP_DAYS: "3"
@@ -57,17 +57,21 @@ jobs:
             echo "空氣品質沒有新的一小時，風場這次不抓。"
           fi
 
+      - name: 向 Open-Meteo 抓海面溫度（一天一次）
+        continue-on-error: true
+        run: python air/scripts/update_sst.py
+
       - name: 有新資料才提交
         id: commit
         run: |
-          if git diff --quiet -- air/data/aqi.json air/data/wind.json air/data/weather.json; then
+          if git diff --quiet -- air/data/aqi.json air/data/wind.json air/data/weather.json && [ -z "$(git status --porcelain -- air/data/sst.json)" ]; then
             echo "沒有新資料，不提交。"
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add air/data/aqi.json air/data/wind.json air/data/weather.json
+          git add air/data/aqi.json air/data/wind.json air/data/weather.json air/data/sst.json
           git commit -m "更新空氣品質與天氣資料 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
           # 地震流程可能剛好也推送了，先合併再推
           git pull --rebase origin "${{ github.ref_name }}"
