@@ -173,12 +173,12 @@ const aFrameAt=t=>AF.find(f=>f.t===t)||null;
 function val(s,f){if(!f||!s)return null;
  if(LY==='aqi'){const r=f.v[s.id];return r?r[0]:null}
  if(LY==='temp')return f.T?.[s.id]??null;
- const m=LY==='r1'?f.R1:f.R24;if(!m&&!f.hasR)return null;return m&&m[s.id]!=null?m[s.id]:(s.k.includes('R')?0:null)}
+ if(!f.hasR)return null;const m=LY==='r1'?f.R1:f.R24;return m[s.id]!=null?m[s.id]:(s.k.includes('R')?0:null)}
 function setLayerData(){
  const t=FR[fi]&&FR[fi].t;
  if(LY==='aqi'){ST=AST;FR=AF}
- else if(LY==='temp'){ST=WST.filter(s=>s.k.includes('T'));FR=WF}
- else{ST=WST.filter(s=>s.k.includes('R'));FR=WF}
+ else if(LY==='temp'){ST=WST.filter(s=>s.k.includes('T'));FR=WF.filter(f=>f.hasT)}
+ else{ST=WST.filter(s=>s.k.includes('R'));FR=WF.filter(f=>f.hasR)}
  const j=t?FR.findIndex(f=>f.t===t):-1;fi=j>=0?j:FR.length-1;if(fi<0)fi=0;
  $('tr').max=Math.max(0,FR.length-1);$('tr').value=fi;$('tr').disabled=FR.length<2;
 }
@@ -257,6 +257,7 @@ function surface(){
 }
 
 function render(){
+ if(feats.length&&!FR.length){gSt.selectAll('g.st').remove();gSurf.style('display','none');gCF.style('display','none');$('stamp').textContent=lay().short+'：目前沒有資料';$('tb').innerHTML='';legend();setWind()}
  if(!feats.length||!FR.length){showDetail();return}
  const f=FR[fi],Ly=lay(),sample=(LY==='aqi'?A:WX)?.source==='SAMPLE';
  $('stamp').textContent=`${Ly.short}・${f?f.t:''}${sample?'（示意資料）':''}`;
@@ -482,7 +483,7 @@ function loadWX(){return fetch('data/weather.json?t='+Date.now(),{cache:'no-stor
  if(!d||!d.ids){WX=null;return}
  const ids=d.ids;WST=ids.map((id,i)=>{const v=d.st[i];return{id,n:v[0],c:tw(v[1]),w:v[2],lat:v[3],lon:v[4],alt:v[5],k:v[6]||''}});
  const tix=d.tix||[];
- WF=(d.frames||[]).map(f=>{const o={t:f.t,hasR:true};if(f.T){o.T={};f.T.forEach((v,j)=>{if(v!=null)o.T[ids[tix[j]]]=v})}
+ WF=(d.frames||[]).map(f=>{const o={t:f.t,hasR:!!(f.r||f.R1||f.R24),hasT:!!(f.T&&f.T.length)};if(f.T){o.T={};f.T.forEach((v,j)=>{if(v!=null)o.T[ids[tix[j]]]=v})}
   for(const key of ['R1','R24']){o[key]={};if(f[key])for(const [i,v] of Object.entries(f[key]))o[key][ids[+i]]=v}return o});
  d.nowMap={};for(const [i,v] of Object.entries(d.now||{}))d.nowMap[ids[+i]]=v;WX=d})}
 function loadAll(first){
