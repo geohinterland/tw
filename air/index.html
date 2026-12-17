@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>台灣空氣品質互動式地圖</title>
-<meta name="claude:search" content="台灣空氣品質指標（AQI）互動式地圖，以衛星影像為底圖，各監測站依六級 AQI 顏色上色。可切換測站、內插分布面與縣市平均，顯示風向，並用時間軸播放逐時變化。類似空氣品質監測網的即時地圖。">
-<meta name="description" content="環境部全台空氣品質監測站的空氣品質指標（AQI）互動式地圖，依環境部與美國環保署相同的六級標準配色，可切換測站、內插分布面、縣市平均三種呈現方式，並播放最近幾天的逐時變化。">
+<title>台灣空氣品質與天氣互動式地圖</title>
+<meta name="claude:search" content="台灣空氣品質（AQI）、氣溫與雨量的互動式地圖，以衛星影像為底圖，測站依官方色階上色，並有類似 Windy 的風場流線動畫。可切換測站、內插分布面與縣市平均，用時間軸播放逐時變化。">
+<meta name="description" content="環境部空氣品質指標（AQI）與中央氣象署氣溫、雨量觀測的互動式地圖，依官方色階配色，可切換測站、內插分布面、縣市平均三種呈現方式，並播放最近幾天的逐時變化。">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -32,6 +32,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items
 .st.sel .selr{display:block}
 .wind{stroke:#fff;fill:#fff;opacity:.95;pointer-events:none}
 #surf{opacity:.72}
+#flow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#windnote{position:absolute;left:10px;bottom:10px;background:rgba(10,22,34,.82);color:#fff;padding:5px 9px;border-radius:8px;font-size:12px;pointer-events:none;display:none}
 .zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
 .zoom button{width:44px;height:44px;border-radius:8px;border:0;background:rgba(255,255,255,.92);color:#10202e;font:700 22px/1 system-ui;cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible,tr:focus-visible{outline:3px solid #ffb400;outline-offset:2px}
@@ -72,73 +74,127 @@ footer{color:var(--mute);font-size:13px;padding-top:18px;padding-bottom:28px}
 footer a{color:inherit}
 #tip{position:absolute;pointer-events:none;background:rgba(10,22,34,.92);color:#fff;padding:6px 9px;border-radius:6px;font-size:13px;display:none;white-space:nowrap}
 @media(max-width:600px){table{font-size:13px}th,td{padding:7px 6px}}
+.layers{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:14px}
+.layers button{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:15px;cursor:pointer;padding:4px 6px}
+.layers button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.bar{display:flex;height:22px;border-radius:5px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.2) inset}.bar span{flex:1}
+.ticks{position:relative;height:18px;font-size:12px;color:var(--mute)}.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.cnt{font-size:13px;color:var(--mute);margin-top:6px}
+#expl table td{white-space:normal;vertical-align:top}
 </style></head><body>
 <header>
-<h1>台灣空氣品質互動式地圖</h1>
-<p id="intro">空氣品質資料載入中…</p>
-<p id="demo">目前顯示的是<b>示意資料</b>，測站位置為約略位置、數值為虛構，只用來預覽版面。依說明設定好環境部 API 金鑰後，會自動換成環境部的即時監測資料。</p>
+<h1>台灣空氣品質與天氣互動式地圖</h1>
+<p id="intro">資料載入中…</p>
+<p id="demo"></p>
 </header>
 <main>
-<div id="wrap"><svg id="map" role="img" aria-label="台灣衛星影像、縣市界與空氣品質指標分布圖"></svg>
-<div id="stamp"></div>
+<div id="wrap"><svg id="map" role="img" aria-label="台灣衛星影像、縣市界與觀測資料分布圖"></svg>
+<canvas id="flow" aria-hidden="true"></canvas>
+<div id="stamp"></div><div id="windnote"></div>
 <div class="zoom"><button id="zin" aria-label="放大">+</button><button id="zout" aria-label="縮小">−</button><button id="zreset" aria-label="重設視角" style="font-size:15px">⟲</button></div>
 <div id="tip"></div></div>
 <aside>
 <div class="box">
+<h2>資料</h2>
+<div class="layers" id="layers" role="group" aria-label="選擇資料">
+<button data-l="aqi" aria-pressed="true">空氣品質 AQI</button><button data-l="temp" aria-pressed="false">氣溫</button>
+<button data-l="r1" aria-pressed="false">時雨量（1 小時）</button><button data-l="r24" aria-pressed="false">24 小時雨量</button></div>
 <h2>顯示方式</h2>
 <div class="seg" id="mode" role="group" aria-label="呈現方式">
 <button data-m="st" aria-pressed="true">測站</button><button data-m="surf" aria-pressed="false">分布面</button><button data-m="county" aria-pressed="false">縣市平均</button></div>
 <p id="mnote" style="margin:8px 0 0;font-size:14px;color:var(--mute)"></p>
-<label class="chk"><input type="checkbox" id="vals">在測站上顯示 AQI 數值</label>
-<label class="chk"><input type="checkbox" id="wind">顯示風向（箭頭指向風吹去的方向）</label>
+<label class="chk"><input type="checkbox" id="vals">在測站上顯示數值</label>
+<label class="chk"><input type="checkbox" id="flowon" checked>風場動畫（白色流線＝風的流動，越快越長）</label>
+<label class="chk"><input type="checkbox" id="wind">空品測站風向箭頭（指向風吹去的方向）</label>
 <div style="margin-top:14px;font-weight:500">時間（台灣時間）</div>
 <div id="tlab"></div>
 <div class="trow"><button id="play" aria-label="播放逐時變化">▶</button><input type="range" id="tr" min="0" max="0" value="0" aria-label="選擇時間"><button id="now" aria-label="回到最新一小時" style="font-size:13px">最新</button></div>
 </div>
-<div class="box" id="detail" aria-live="polite"><h2>測站資料</h2><p class="empty">點選地圖上的測站、縣市或下方列表中的一個測站。</p></div>
-<div class="box"><h2>AQI 分級與配色</h2><div class="legend" id="lg"></div>
-<p style="margin:10px 0 0;font-size:13px;color:var(--mute)">配色依環境部空氣品質指標六級顏色，與美國環保署（US EPA）AQI 國際通用色相同。數字為目前這個小時各級的測站數。</p></div>
+<div class="box" id="detail" aria-live="polite"></div>
+<div class="box"><h2 id="lgt">圖例</h2><div id="lg"></div><p id="lgn" style="margin:10px 0 0;font-size:13px;color:var(--mute)"></p></div>
 </aside>
 </main>
-<section><h2 id="lt">各測站 AQI</h2>
-<div class="scroll"><table><thead><tr><th>測站</th><th>縣市</th><th>AQI</th><th>狀態</th><th>主要污染物</th><th>PM2.5</th><th>PM10</th><th>O₃ 8 小時</th></tr></thead><tbody id="tb"></tbody></table></div>
+<section><h2 id="lt">各測站數值</h2>
+<div class="scroll"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+<p id="tbnote" style="font-size:13px;color:var(--mute)"></p>
 </section>
-<section><h2>空氣品質指標（AQI）怎麼看</h2>
-<p style="margin:0 0 10px;color:var(--mute);max-width:80ch">AQI 是把臭氧（O₃）、細懸浮微粒（PM2.5）、懸浮微粒（PM10）、一氧化碳（CO）、二氧化硫（SO₂）、二氧化氮（NO₂）六種污染物的濃度，各自換算成 0–500 的副指標，再取最大的那一個當作該測站的 AQI；取到最大值的污染物就是「主要污染物」。AQI 超過 50 時才會標示主要污染物。</p>
-<div class="scroll"><table id="std"><thead><tr><th>AQI</th><th>狀態與顏色</th><th>活動建議（依環境部建議整理）</th></tr></thead><tbody id="stdb"></tbody></table></div>
-</section>
+<section id="expl"></section>
 <footer><p id="src"></p></footer>
 <script src="d3.min.js"></script><script src="topojson-client.min.js"></script>
 <script>
 {
-const LV=[
- {max:50,t:'良好',c:'#00E400',k:'#10202e',adv:'正常戶外活動。'},
- {max:100,t:'普通',c:'#FFFF00',k:'#10202e',adv:'極特殊敏感族群建議注意可能產生的咳嗽或呼吸急促症狀，但仍可正常戶外活動。'},
- {max:150,t:'對敏感族群不健康',c:'#FF7E00',k:'#10202e',adv:'一般民眾如果有不適（如眼痛、咳嗽或喉嚨痛），應考慮減少戶外活動。學生仍可進行戶外活動，但建議減少長時間劇烈運動。敏感族群（有心臟、呼吸道及心血管疾病的人、孩童及老年人）建議減少體力消耗劇烈的活動及戶外活動，必要外出應配戴口罩。'},
- {max:200,t:'對所有族群不健康',c:'#FF0000',k:'#ffffff',adv:'一般民眾如果有不適，應減少體力消耗劇烈的活動及戶外活動，必要外出應配戴口罩。學生應避免長時間劇烈運動，進行其他戶外活動時應增加休息時間。敏感族群建議留在室內並減少體力消耗活動。'},
- {max:300,t:'非常不健康',c:'#8F3F97',k:'#ffffff',adv:'一般民眾應減少戶外活動。學生應立即停止戶外活動，並將課程調整於室內進行。敏感族群應留在室內並減少體力消耗活動，必要外出應配戴口罩。'},
- {max:1e9,t:'危害',c:'#7E0023',k:'#ffffff',adv:'一般民眾應避免戶外活動，室內應緊閉門窗，必要外出應配戴口罩等防護用具。學生應立即停止戶外活動，並將課程調整於室內進行。敏感族群應留在室內並避免體力消耗活動。'}];
-const NA={t:'無資料',c:'#9aa5ad',k:'#10202e'};
-const RANGE=['0 – 50','51 – 100','101 – 150','151 – 200','201 – 300','301 – 500'];
-const lvOf=a=>a==null?NA:LV.find(l=>a<=l.max);
-const lvI=a=>a==null?-1:LV.findIndex(l=>a<=l.max);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tw=s=>String(s||'').replace(/台/g,'臺');
 const fmt=(v,u)=>v==null?'—':v+(u?' '+u:'');
+const lum=c=>{const r=d3.rgb(c);return(.299*r.r+.587*r.g+.114*r.b)/255};
+const ink=c=>lum(c)>.55?'#10202e':'#ffffff';
+const NA={t:'無資料',c:'#9aa5ad',k:'#10202e'};
 
-$('stdb').innerHTML=LV.map((l,i)=>`<tr><td>${RANGE[i]}</td><td><span class="pill" style="background:${l.c};color:${l.k}">${l.t}</span><div style="font-size:12px;color:var(--mute);margin-top:4px">${l.c}</div></td><td>${l.adv}</td></tr>`).join('');
+/* ===== 色階 ===== */
+// 空氣品質：環境部 AQI 六級（與美國環保署 AQI 國際通用色相同）
+const AQ=[
+ {max:50,t:'良好',c:'#00E400',r:'0 – 50',adv:'正常戶外活動。'},
+ {max:100,t:'普通',c:'#FFFF00',r:'51 – 100',adv:'極特殊敏感族群建議注意可能產生的咳嗽或呼吸急促症狀，但仍可正常戶外活動。'},
+ {max:150,t:'對敏感族群不健康',c:'#FF7E00',r:'101 – 150',adv:'一般民眾如果有不適（如眼痛、咳嗽或喉嚨痛），應考慮減少戶外活動。學生仍可進行戶外活動，但建議減少長時間劇烈運動。敏感族群（有心臟、呼吸道及心血管疾病的人、孩童及老年人）建議減少體力消耗劇烈的活動及戶外活動，必要外出應配戴口罩。'},
+ {max:200,t:'對所有族群不健康',c:'#FF0000',r:'151 – 200',adv:'一般民眾如果有不適，應減少體力消耗劇烈的活動及戶外活動，必要外出應配戴口罩。學生應避免長時間劇烈運動，進行其他戶外活動時應增加休息時間。敏感族群建議留在室內並減少體力消耗活動。'},
+ {max:300,t:'非常不健康',c:'#8F3F97',r:'201 – 300',adv:'一般民眾應減少戶外活動。學生應立即停止戶外活動，並將課程調整於室內進行。敏感族群應留在室內並減少體力消耗活動，必要外出應配戴口罩。'},
+ {max:1e9,t:'危害',c:'#7E0023',r:'301 – 500',adv:'一般民眾應避免戶外活動，室內應緊閉門窗，必要外出應配戴口罩等防護用具。學生應立即停止戶外活動，並將課程調整於室內進行。敏感族群應留在室內並避免體力消耗活動。'}];
+AQ.forEach(l=>l.k=ink(l.c));
+// 氣溫：每 2°C 一級的冷暖色階
+const TB=[0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38];
+const TC=['#4b0082','#5a2ca0','#3c46c8','#2a6ee6','#2f96f0','#3cbef0','#46d2c8','#50d796','#78dc64','#aae150','#d7e646','#ffe63c','#ffc832','#ffaa28','#ff8c1e','#ff6e14','#f04614','#d21e1e','#b40a3c','#a0005a','#ff3cc8'];
+// 雨量：仿照中央氣象署累積雨量圖的 17 級色階（毫米）
+const RB=[1,2,6,10,15,20,30,40,50,70,90,110,130,150,200,300];
+const RC=['#c1c1c1','#99ffff','#00ccff','#0099ff','#0066ff','#339900','#33ff00','#ffff00','#ffcc00','#ff9900','#ff0000','#cc0000','#990000','#990099','#cc00cc','#ff00ff','#ffccff'];
+const binI=(B,v)=>{let i=0;while(i<B.length&&v>=B[i])i++;return i};
 
-let D=null,ST=[],F=[],fi=0,mode='st',sel=null,feats=[],nation=null,k=1,timer=null;
+/* ===== 各圖層設定 ===== */
+const L={
+ aqi:{name:'空氣品質指標（AQI）',short:'AQI',unit:'',dec:0,
+  col:v=>{const i=AQ.findIndex(l=>v<=l.max);return i<0?NA:AQ[i]},
+  cls:v=>AQ.findIndex(l=>v<=l.max),
+  label:v=>(AQ.find(l=>v<=l.max)||NA).t},
+ temp:{name:'氣溫',short:'氣溫',unit:'°C',dec:1,
+  col:v=>{const c=TC[binI(TB,v)];return{c,k:ink(c),t:''}},cls:v=>binI(TB,v),label:v=>v+' °C'},
+ r1:{name:'時雨量（過去 1 小時）',short:'時雨量',unit:'mm',dec:1,rain:1,
+  col:v=>v<=0?{c:'transparent',k:'#10202e',t:'無降雨'}:(c=>({c,k:ink(c),t:''}))(RC[binI(RB,v)]),cls:v=>v<=0?-1:binI(RB,v),label:v=>v+' mm'},
+ r24:{name:'24 小時累積雨量',short:'24 小時雨量',unit:'mm',dec:1,rain:1,
+  col:v=>v<=0?{c:'transparent',k:'#10202e',t:'無降雨'}:(c=>({c,k:ink(c),t:''}))(RC[binI(RB,v)]),cls:v=>v<=0?-1:binI(RB,v),label:v=>v+' mm'}};
+let LY='aqi';
+const lay=()=>L[LY];
+
+/* ===== 資料 ===== */
+let A=null,AST=[],AF=[];   // 空氣品質
+let WX=null,WST=[],WF=[];  // 氣象署氣溫與雨量
+let ST=[],FR=[],fi=0;      // 目前圖層的測站與時間序列
+const arow=(sid,f)=>f&&f.v[sid]||null;
+const aFrameAt=t=>AF.find(f=>f.t===t)||null;
+// 取值：每個圖層一個函式 (測站, 時間序列中的一格) → 數值或 null
+function val(s,f){if(!f||!s)return null;
+ if(LY==='aqi'){const r=f.v[s.id];return r?r[0]:null}
+ if(LY==='temp')return f.T?.[s.id]??null;
+ const m=LY==='r1'?f.R1:f.R24;if(!m&&!f.hasR)return null;return m&&m[s.id]!=null?m[s.id]:(s.k.includes('R')?0:null)}
+function setLayerData(){
+ const t=FR[fi]&&FR[fi].t;
+ if(LY==='aqi'){ST=AST;FR=AF}
+ else if(LY==='temp'){ST=WST.filter(s=>s.k.includes('T'));FR=WF}
+ else{ST=WST.filter(s=>s.k.includes('R'));FR=WF}
+ const j=t?FR.findIndex(f=>f.t===t):-1;fi=j>=0?j:FR.length-1;if(fi<0)fi=0;
+ $('tr').max=Math.max(0,FR.length-1);$('tr').value=fi;$('tr').disabled=FR.length<2;
+}
+const curT=()=>FR[fi]?FR[fi].t:'';
+
+let mode='st',sel=null,feats=[],nation=null,k=1,timer=null;
 const svg=d3.select('#map'),wrap=$('wrap'),tip=$('tip');
 const defs=svg.append('defs'),clip=defs.append('clipPath').attr('id','landclip').append('path');
 const gRoot=svg.append('g'),gSat=gRoot.append('image').attr('href','sat.jpg').attr('preserveAspectRatio','none'),
  gCF=gRoot.append('g'),gSurf=gRoot.append('image').attr('id','surf').attr('clip-path','url(#landclip)').attr('preserveAspectRatio','none'),
  gLand=gRoot.append('g'),gLab=gRoot.append('g'),gWind=gRoot.append('g'),gCL=gRoot.append('g'),gSt=gRoot.append('g');
-let proj=d3.geoMercator(),path=d3.geoPath(proj),W=0,H=0;
+let proj=d3.geoMercator(),path=d3.geoPath(proj),W=0,H=0,T=d3.zoomIdentity;
 const sc=()=>1/Math.sqrt(k);
 const place=d=>{const p=proj([d.lon,d.lat]);return `translate(${p[0]},${p[1]}) scale(${sc()})`};
-const zoom=d3.zoom().scaleExtent([1,10]).on('zoom',e=>{k=e.transform.k;gRoot.attr('transform',e.transform);gSt.selectAll('g.st').attr('transform',place);gWind.selectAll('g').attr('transform',d=>place(d)+` rotate(${d.r})`);gLab.selectAll('text').style('font-size',d=>(d.fs/k)+'px');gCL.selectAll('text').style('font-size',(12/Math.sqrt(k))+'px')});
+const zoom=d3.zoom().scaleExtent([1,12]).on('zoom',e=>{k=e.transform.k;T=e.transform;gRoot.attr('transform',e.transform);gSt.selectAll('g.st').attr('transform',place);gWind.selectAll('g').attr('transform',d=>place(d)+` rotate(${d.r})`);gLab.selectAll('text').style('font-size',d=>(d.fs/k)+'px');gCL.selectAll('text').style('font-size',(12/Math.sqrt(k))+'px');flowReset()});
 svg.call(zoom);
 $('zin').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1.6);
 $('zout').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.6);
@@ -151,154 +207,305 @@ function fitProj(w,h){
  const s2=Math.max(w/(2*Math.min(-i0[0],i1[0])),h/(2*Math.min(-i0[1],i1[1])));
  proj.scale(Math.max(s1,s2)).translate([w/2,h/2]);
 }
-const row=(sid,f=F[fi])=>f&&f.v[sid]||null;
-const aqiOf=(sid,f)=>{const r=row(sid,f);return r?r[0]:null};
 const cName=f=>tw(f.properties.COUNTYNAME);
-function countyAvg(name,f=F[fi]){const v=ST.filter(s=>s.c===name).map(s=>aqiOf(s.id,f)).filter(a=>a!=null);return v.length?{avg:Math.round(d3.mean(v)),n:v.length,max:d3.max(v)}:null}
+const rnd=(v,d)=>v==null?null:+v.toFixed(d);
+function countyAvg(name,f=FR[fi]){const v=ST.filter(s=>s.c===name).map(s=>val(s,f)).filter(a=>a!=null);return v.length?{avg:rnd(d3.mean(v),lay().dec),n:v.length,max:d3.max(v)}:null}
 
 function draw(){
  W=wrap.clientWidth;H=wrap.clientHeight;svg.attr('viewBox',`0 0 ${W} ${H}`);
+ if(cvs.width!==Math.round(W*Math.min(2,devicePixelRatio||1)))flowSize();
  fitProj(W,H);zoom.translateExtent([[0,0],[W,H]]).extent([[0,0],[W,H]]);
  const a=proj([118.125,27.0591]),b=proj([123.75,19.3111]);
  gSat.attr('x',a[0]).attr('y',a[1]).attr('width',b[0]-a[0]).attr('height',b[1]-a[1]);
  clip.attr('d',path(nation));
  gLand.selectAll('path').data(feats).join('path').attr('class','county').attr('d',path)
-  .on('click',(e,f)=>{if(mode!=='county')return;e.stopPropagation();select({county:cName(f)})})
-  .style('cursor',()=>mode==='county'?'pointer':null);
+  .on('click',(e,f)=>{if(mode!=='county')return;e.stopPropagation();select({county:cName(f)})});
  gCF.selectAll('path').data(feats).join('path').attr('class','cfill').attr('d',path);
- const L=[{t:'臺灣海峽',p:[119.45,24.25],fs:14},{t:'太平洋',p:[122.6,22.4],fs:16}];
- gLab.selectAll('text').data(L).join('text').attr('class','sealabel').attr('x',d=>proj(d.p)[0]).attr('y',d=>proj(d.p)[1]).attr('text-anchor','middle').style('font-size',d=>(d.fs/k)+'px').text(d=>d.t);
- render();
+ const LB=[{t:'臺灣海峽',p:[119.45,24.25],fs:14},{t:'太平洋',p:[122.6,22.4],fs:16}];
+ gLab.selectAll('text').data(LB).join('text').attr('class','sealabel').attr('x',d=>proj(d.p)[0]).attr('y',d=>proj(d.p)[1]).attr('text-anchor','middle').style('font-size',d=>(d.fs/k)+'px').text(d=>d.t);
+ surfKey='';render();
 }
 
-/* 反距離加權（IDW）內插：只用同一時段有資料的測站，畫在畫布上再裁切到陸地 */
+/* 反距離加權（IDW）內插：用同一時間有資料的測站推估，畫在畫布上再裁切到陸地 */
 let surfKey='';
 function surface(){
- const f=F[fi],key=fi+'|'+W+'x'+H+'|'+(D&&D.latest);
+ const f=FR[fi],key=LY+'|'+fi+'|'+W+'x'+H+'|'+(FR[fi]&&FR[fi].t)+'|'+ST.length;
  if(mode!=='surf'){gSurf.style('display','none');return}
  gSurf.style('display',null);if(key===surfKey)return;surfKey=key;
- const pts=ST.map(s=>({s,a:aqiOf(s.id,f)})).filter(p=>p.a!=null).map(p=>({x:p.s.lon,y:p.s.lat,a:p.a}));
- const cell=3,cw=Math.ceil(W/cell),ch=Math.ceil(H/cell),cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
- const ctx=cv.getContext('2d'),img=ctx.createImageData(cw,ch),rgb=LV.map(l=>{const c=d3.rgb(l.c);return[c.r,c.g,c.b]});
- // 只算陸地外框範圍內的格子
+ const pts=[];for(const s of ST){const a=val(s,f);if(a!=null)pts.push({x:s.lon,y:s.lat,a})}
+ const cell=pts.length>600?4:3,cw=Math.ceil(W/cell),ch=Math.ceil(H/cell),cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+ const ctx=cv.getContext('2d'),img=ctx.createImageData(cw,ch),Ly=lay();
+ if(pts.length){
+ // 先把測站放進 0.2 度的格子，只找附近的站，一千多站時也夠快
+ const G=new Map(),gk=(i,j)=>i+','+j;for(const p of pts){const q=gk(Math.floor(p.x/.2),Math.floor(p.y/.2));if(!G.has(q))G.set(q,[]);G.get(q).push(p)}
+ const near=(lo,la)=>{for(let r=1;r<=12;r++){const out=[];const gi=Math.floor(lo/.2),gj=Math.floor(la/.2);for(let i=gi-r;i<=gi+r;i++)for(let j=gj-r;j<=gj+r;j++){const c=G.get(gk(i,j));if(c)out.push(...c)}if(out.length>=8||r===12)return out}return pts};
+ const cache=new Map();
  const bb=path.bounds(nation),x0=Math.max(0,Math.floor(bb[0][0]/cell)),x1=Math.min(cw,Math.ceil(bb[1][0]/cell)),y0=Math.max(0,Math.floor(bb[0][1]/cell)),y1=Math.min(ch,Math.ceil(bb[1][1]/cell));
  for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){
   const ll=proj.invert([(i+.5)*cell,(j+.5)*cell]);if(!ll)continue;
-  const cl=Math.cos(ll[1]*Math.PI/180);let sw=0,sv=0,hit=null,best=[];
-  for(const p of pts){const dx=(p.x-ll[0])*cl,dy=p.y-ll[1],d2=dx*dx+dy*dy;if(d2<1e-7){hit=p.a;break}
+  const cl=Math.cos(ll[1]*Math.PI/180),cand=near(ll[0],ll[1]);let best=[],hit=null;
+  for(const p of cand){const dx=(p.x-ll[0])*cl,dy=p.y-ll[1],d2=dx*dx+dy*dy;if(d2<1e-7){hit=p.a;break}
    if(best.length<8){best.push([d2,p.a]);if(best.length===8)best.sort((a,b)=>a[0]-b[0])}
    else if(d2<best[7][0]){best[7]=[d2,p.a];best.sort((a,b)=>a[0]-b[0])}}
-  let v=hit;if(v==null){for(const [d2,a] of best){const w=1/Math.pow(d2,1.25);sw+=w;sv+=w*a}v=sv/sw}
-  const c=rgb[lvI(Math.round(v))],o=(j*cw+i)*4;img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=255}
+  let v=hit;if(v==null){let sw=0,sv=0;for(const [d2,a] of best){const w=1/Math.pow(d2,1.25);sw+=w;sv+=w*a}v=sv/sw}
+  if(Ly.rain&&v<.3)continue;
+  const c=Ly.col(rnd(v,Ly.dec)).c;if(!c||c==='transparent')continue;
+  let rgb=cache.get(c);if(!rgb){const q=d3.rgb(c);rgb=[q.r,q.g,q.b];cache.set(c,rgb)}
+  const o=(j*cw+i)*4;img.data[o]=rgb[0];img.data[o+1]=rgb[1];img.data[o+2]=rgb[2];img.data[o+3]=255}
+ }
  ctx.putImageData(img,0,0);
  gSurf.attr('x',0).attr('y',0).attr('width',cw*cell).attr('height',ch*cell).attr('href',cv.toDataURL());
 }
 
 function render(){
- if(!feats.length||!D)return;
- const f=F[fi];
- $('stamp').textContent=(f?f.t:'')+(D.source==='SAMPLE'?'（示意資料）':'');
- $('tlab').textContent=f?`${f.t}${fi===F.length-1?'（最新）':''}`:'';
+ if(!feats.length||!FR.length){showDetail();return}
+ const f=FR[fi],Ly=lay(),sample=(LY==='aqi'?A:WX)?.source==='SAMPLE';
+ $('stamp').textContent=`${Ly.short}・${f?f.t:''}${sample?'（示意資料）':''}`;
+ $('tlab').textContent=f?`${f.t}${fi===FR.length-1?'（最新）':''}`:'';
+ const colOf=v=>v==null?NA:Ly.col(v);
  // 縣市平均
- gCF.style('display',mode==='county'?null:'none').selectAll('path').attr('fill',ft=>{const a=countyAvg(cName(ft));return a?lvOf(a.avg).c:'transparent'});
+ gCF.style('display',mode==='county'?null:'none').selectAll('path').attr('fill',ft=>{const a=countyAvg(cName(ft));return a?colOf(a.avg).c:'transparent'});
  const cl=mode==='county'?feats.map(ft=>{const a=countyAvg(cName(ft));if(!a)return null;const c=path.centroid(ft);return{x:c[0],y:c[1],t:a.avg}}).filter(Boolean):[];
  gCL.selectAll('text').data(cl).join('text').attr('class','clab').attr('x',d=>d.x).attr('y',d=>d.y).style('font-size',(12/Math.sqrt(k))+'px').text(d=>d.t);
  gLand.selectAll('path').style('cursor',mode==='county'?'pointer':null).classed('hit',ft=>sel&&sel.county===cName(ft));
  surface();
  // 測站
- const showSt=mode!=='county',vals=$('vals').checked,r=vals?11:6.5;
- const data=showSt?[...ST].sort((a,b)=>(aqiOf(a.id)??-1)-(aqiOf(b.id)??-1)):[];
+ const showSt=mode!=='county',vals=$('vals').checked,many=ST.length>300;
+ const r=vals?11:many?4.2:6.5;
+ const order=s=>{const v=val(s,f);return v==null?-1e9:v};
+ const data=showSt?[...ST].sort((a,b)=>order(a)-order(b)):[];
  gSt.selectAll('g.st').data(data,d=>d.id).join(en=>{const g=en.append('g').attr('class','st');g.append('circle').attr('class','selr');g.append('circle').attr('class','b');g.append('text');return g})
   .attr('transform',place).order()
   .classed('sel',d=>sel&&sel.id===d.id)
-  .each(function(d){const a=aqiOf(d.id),l=lvOf(a),g=d3.select(this);
-   g.select('circle.b').attr('r',mode==='surf'&&!vals?4.5:r).attr('fill',l.c);
+  .each(function(d){const a=val(d,f),l=colOf(a),g=d3.select(this),dry=Ly.rain&&a===0;
+   g.select('circle.b').attr('r',dry?(vals?6:2.2):(mode==='surf'&&!vals?Math.min(r,4.2):r)).attr('fill',dry?'rgba(255,255,255,.55)':l.c).attr('stroke-width',dry?0:1.6);
    g.select('circle.selr').attr('r',r+5);
-   g.select('text').attr('fill',l.k).style('font-size',(a!=null&&a>=100?9:10.5)+'px').text(vals?(a??'—'):'')})
+   const tx=a==null?'—':Ly.dec&&Math.abs(a)<100?a.toFixed(LY==='temp'?0:a<10?1:0):Math.round(a);
+   g.select('text').attr('fill',dry?'#10202e':l.k).style('font-size',(String(tx).length>=3?8.5:10.5)+'px').text(vals&&!dry?tx:'')})
   .on('click',(e,d)=>{e.stopPropagation();select(d)})
-  .on('pointermove',(e,d)=>{const b=wrap.getBoundingClientRect(),a=aqiOf(d.id);tip.style.display='block';tip.textContent=`${d.n}（${d.c}）AQI ${a??'—'}・${lvOf(a).t}`;tip.style.left=Math.min(e.clientX-b.left+12,b.width-220)+'px';tip.style.top=(e.clientY-b.top+12)+'px'})
+  .on('pointermove',(e,d)=>{const b=wrap.getBoundingClientRect(),a=val(d,f);tip.style.display='block';tip.textContent=`${d.n}（${d.c}${d.w?' '+d.w:''}）${Ly.short} ${a==null?'—':a+(Ly.unit?' '+Ly.unit:'')}${LY==='aqi'?'・'+colOf(a).t:''}`;tip.style.left=Math.min(e.clientX-b.left+12,b.width-240)+'px';tip.style.top=(e.clientY-b.top+12)+'px'})
   .on('pointerleave',()=>tip.style.display='none');
  if(sel&&sel.id)gSt.selectAll('g.st.sel').raise();
- // 風向
- const wd=$('wind').checked?ST.map(s=>{const rw=row(s.id);if(!rw||rw[13]==null||rw[12]==null||rw[12]<0.3)return null;return{...s,r:(rw[13]+180)%360,sp:rw[12]}}).filter(Boolean):[];
+ // 空品測站的風向箭頭
+ const af=aFrameAt(f&&f.t)||(LY==='aqi'?f:null);
+ const wd=$('wind').checked&&af?AST.map(s=>{const rw=arow(s.id,af);if(!rw||rw[13]==null||rw[12]==null||rw[12]<0.3)return null;return{...s,r:(rw[13]+180)%360,sp:rw[12]}}).filter(Boolean):[];
  gWind.selectAll('g').data(wd,d=>d.id).join(en=>{const g=en.append('g').attr('class','wind');g.append('line');g.append('path');return g})
   .attr('transform',d=>place(d)+` rotate(${d.r})`)
-  .each(function(d){const L=10+Math.min(d.sp,10)*2.2,g=d3.select(this);g.select('line').attr('x1',0).attr('y1',0).attr('x2',0).attr('y2',-L).attr('stroke-width',1.8);g.select('path').attr('d',`M0,${-L-6}L-4,${-L+1}L4,${-L+1}Z`).attr('stroke','none')});
- // 圖例計數
- const cnt=LV.map(()=>0);let na=0;ST.forEach(s=>{const i=lvI(aqiOf(s.id));i<0?na++:cnt[i]++});
- $('lg').innerHTML=LV.map((l,i)=>`<div class="it"><span class="sw" style="background:${l.c}"></span><span>${RANGE[i]}</span><span>${l.t}</span><span class="c">${cnt[i]} 站</span></div>`).join('')+(na?`<div class="it"><span class="sw" style="background:${NA.c}"></span><span>—</span><span>無資料／維護中</span><span class="c">${na} 站</span></div>`:'');
- // 列表
- const rows=[...ST].sort((a,b)=>(aqiOf(b.id)??-1)-(aqiOf(a.id)??-1));
- $('lt').textContent=`各測站 AQI（${f?f.t:''}，共 ${ST.length} 站，由高到低）`;
- $('tb').innerHTML=rows.map(s=>{const rw=row(s.id)||[],a=rw[0],l=lvOf(a);return `<tr tabindex="0" data-id="${esc(s.id)}"${sel&&sel.id===s.id?' class="sel"':''}><td><b>${esc(s.n)}</b></td><td>${esc(s.c)}</td><td><span class="pill" style="background:${l.c};color:${l.k}">${a??'—'}</span></td><td>${esc(a==null?(rw[5]||'無資料'):l.t)}</td><td>${esc(rw[4]||'—')}</td><td>${fmt(rw[1])}</td><td>${fmt(rw[2])}</td><td>${fmt(rw[3])}</td></tr>`}).join('');
- showDetail();
+  .each(function(d){const Ln=10+Math.min(d.sp,10)*2.2,g=d3.select(this);g.select('line').attr('x1',0).attr('y1',0).attr('x2',0).attr('y2',-Ln).attr('stroke-width',1.8);g.select('path').attr('d',`M0,${-Ln-6}L-4,${-Ln+1}L4,${-Ln+1}Z`).attr('stroke','none')});
+ setWind();legend();table();showDetail();
+}
+
+/* ===== 圖例 ===== */
+function legend(){
+ const f=FR[fi],Ly=lay(),vs=ST.map(s=>val(s,f)).filter(v=>v!=null);
+ $('lgt').textContent=LY==='aqi'?'AQI 分級與配色':LY==='temp'?'氣溫色階（°C）':'雨量色階（毫米）';
+ if(LY==='aqi'){const cnt=AQ.map(()=>0);vs.forEach(v=>cnt[Ly.cls(v)]++);const na=ST.length-vs.length;
+  $('lg').innerHTML='<div class="legend">'+AQ.map((l,i)=>`<div class="it"><span class="sw" style="background:${l.c}"></span><span>${l.r}</span><span>${l.t}</span><span class="c">${cnt[i]} 站</span></div>`).join('')+(na?`<div class="it"><span class="sw" style="background:${NA.c}"></span><span>—</span><span>無資料／維護中</span><span class="c">${na} 站</span></div>`:'')+'</div>';
+  $('lgn').textContent='配色依環境部空氣品質指標六級顏色，與美國環保署（US EPA）AQI 國際通用色相同。數字為這個小時各級的測站數。';return}
+ const B=LY==='temp'?TB:RB,C=LY==='temp'?TC:RC,n=C.length;
+ const ticks=B.map((b,i)=>({b,x:(i+1)/n*100})).filter((t,i)=>LY==='temp'?i%2===1:[0,3,6,9,12,14,15].includes(i));
+ const mn=d3.min(vs),mx=d3.max(vs),mean=d3.mean(vs),wet=vs.filter(v=>v>0).length;
+ $('lg').innerHTML=`<div class="bar">${C.map(c=>`<span style="background:${c}"></span>`).join('')}</div><div class="ticks">${ticks.map(t=>`<span style="left:${t.x}%">${t.b}</span>`).join('')}</div>
+ <div class="cnt">${vs.length?(LY==='temp'?`這個小時 ${vs.length} 站：最低 ${mn} °C、最高 ${mx} °C、平均 ${mean.toFixed(1)} °C`:`這個小時 ${vs.length} 個雨量站，其中 ${wet} 站有降雨，最大 ${mx} 毫米`):'這個小時沒有資料'}</div>`;
+ $('lgn').textContent=LY==='temp'?'每 2°C 一級，冷色為低溫、暖色為高溫，參考氣象署溫度分布圖的冷暖配色方式。':'仿照中央氣象署累積雨量圖的 17 級色階（1、2、6、10、15、20、30、40、50、70、90、110、130、150、200、300 毫米為分界），沒有下雨的測站以小白點表示。';
+}
+
+/* ===== 列表 ===== */
+const MAXROWS=150;
+function table(){
+ const f=FR[fi],Ly=lay(),rows=[...ST].sort((a,b)=>(val(b,f)??-1e9)-(val(a,f)??-1e9));
+ const pill=v=>{const l=v==null?NA:Ly.col(v);return `<span class="pill" style="background:${l.c==='transparent'?'var(--card)':l.c};color:${l.c==='transparent'?'var(--ink)':l.k}">${v??'—'}</span>`};
+ if(LY==='aqi'){
+  $('th').innerHTML='<tr><th>測站</th><th>縣市</th><th>AQI</th><th>狀態</th><th>主要污染物</th><th>PM2.5</th><th>PM10</th><th>O₃ 8 小時</th></tr>';
+  $('tb').innerHTML=rows.map(s=>{const rw=arow(s.id,f)||[],a=rw[0];return `<tr tabindex="0" data-id="${esc(s.id)}"${sel&&sel.id===s.id?' class="sel"':''}><td><b>${esc(s.n)}</b></td><td>${esc(s.c)}</td><td>${pill(a)}</td><td>${esc(a==null?(rw[5]||'無資料'):Ly.col(a).t)}</td><td>${esc(rw[4]||'—')}</td><td>${fmt(rw[1])}</td><td>${fmt(rw[2])}</td><td>${fmt(rw[3])}</td></tr>`}).join('');
+  $('tbnote').textContent='';
+ }else{
+  const now=f&&f.t===WX?.latest?WX.nowMap:null,show=rows.slice(0,MAXROWS);
+  $('th').innerHTML=`<tr><th>測站</th><th>縣市</th><th>鄉鎮</th><th>海拔</th><th>${Ly.short}</th>${LY==='temp'?'<th>相對濕度</th><th>今日最高／最低</th>':'<th>今日累積</th><th>3 天累積</th>'}</tr>`;
+  $('tb').innerHTML=show.map(s=>{const v=val(s,f),n=now&&now[s.id]||{};return `<tr tabindex="0" data-id="${esc(s.id)}"${sel&&sel.id===s.id?' class="sel"':''}><td><b>${esc(s.n)}</b></td><td>${esc(s.c)}</td><td>${esc(s.w||'')}</td><td>${s.alt!=null?Math.round(s.alt)+' 公尺':'—'}</td><td>${pill(v)}</td>${LY==='temp'?`<td>${fmt(n.RH,'%')}</td><td>${n.hi!=null||n.lo!=null?fmt(n.hi)+'／'+fmt(n.lo)+' °C':'—'}</td>`:`<td>${fmt(n.Rd,'mm')}</td><td>${fmt(n.R72,'mm')}</td>`}</tr>`}).join('');
+  $('tbnote').textContent=(rows.length>MAXROWS?`共 ${rows.length} 站，列表只列數值最高的 ${MAXROWS} 站，地圖上顯示全部。`:'')+(now?'':'濕度、今日高低溫與累積雨量只有最新一小時才有。');
+ }
+ $('lt').textContent=`各測站${Ly.short}（${f?f.t:''}，共 ${ST.length} 站，由高到低）`;
 }
 
 function select(d){sel=d;render()}
-function spark(id){ // 這個測站最近幾天的 AQI 變化
- const pts=F.map((f,i)=>({i,a:aqiOf(id,f)}));if(F.length<2)return'';
- const w=300,h=70,x=d3.scaleLinear([0,F.length-1],[4,w-4]),mx=Math.max(110,d3.max(pts,p=>p.a)||0),y=d3.scaleLinear([0,mx],[h-4,4]);
- const bands=LV.map((l,i)=>{const lo=i?LV[i-1].max:0,hi=Math.min(l.max,mx);return lo<mx?`<rect x="0" width="${w}" y="${y(hi)}" height="${y(lo)-y(hi)}" fill="${l.c}" opacity=".28"/>`:''}).join('');
- const line=d3.line().defined(p=>p.a!=null).x(p=>x(p.i)).y(p=>y(p.a))(pts);
- return `<svg id="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="最近 ${F.length} 小時的 AQI 變化">${bands}<path d="${line}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/><line x1="${x(fi)}" x2="${x(fi)}" y1="0" y2="${h}" stroke="currentColor" stroke-dasharray="3 3" opacity=".6"/></svg><div style="font-size:12px;color:var(--mute)">最近 ${F.length} 小時的 AQI（虛線＝目前選的時間）</div>`;
-}
-function showDetail(){
- const el=$('detail'),d=sel;
- if(!d){el.innerHTML=`<h2>${mode==='county'?'縣市資料':'測站資料'}</h2><p class="empty">${mode==='county'?'點選地圖上的縣市。':'點選地圖上的測站或下方列表中的一個測站。'}</p>`;return}
- if(d.county){const a=countyAvg(d.county),l=lvOf(a&&a.avg),ss=ST.filter(s=>s.c===d.county).sort((x,y)=>(aqiOf(y.id)??-1)-(aqiOf(x.id)??-1));
-  el.innerHTML=`<h2>${esc(d.county)}</h2><div class="big"><div class="num" style="background:${l.c};color:${l.k}">${a?a.avg:'—'}</div><div class="lv">${l.t}<div style="font-weight:400;font-size:14px;color:var(--mute)">縣市內 ${a?a.n:0} 個測站的平均 AQI</div></div></div>
-  <dl>${ss.map(s=>{const v=aqiOf(s.id),lv=lvOf(v);return `<dt>${esc(s.n)}</dt><dd><span class="pill" style="background:${lv.c};color:${lv.k};min-width:38px;padding:0 6px">${v??'—'}</span> ${lv.t}</dd>`}).join('')}</dl>
-  ${l.adv?`<p class="adv">${l.adv}</p>`:''}`;return}
- const rw=row(d.id)||[],a=rw[0],l=lvOf(a);
- el.innerHTML=`<h2>${esc(d.n)}測站</h2><div class="big"><div class="num" style="background:${l.c};color:${l.k}">${a??'—'}</div><div class="lv">${a==null?esc(rw[5]||'無資料'):l.t}<div style="font-weight:400;font-size:14px;color:var(--mute)">${esc(d.c)}・${esc(F[fi]?F[fi].t:'')}</div></div></div>
- <dl><dt>主要污染物</dt><dd>${esc(rw[4]||'—')}</dd>
- <dt>PM2.5</dt><dd>${fmt(rw[1],'μg/m³')}${rw[6]!=null?`（移動平均 ${rw[6]}）`:''}</dd>
- <dt>PM10</dt><dd>${fmt(rw[2],'μg/m³')}${rw[7]!=null?`（移動平均 ${rw[7]}）`:''}</dd>
- <dt>臭氧 O₃</dt><dd>${fmt(rw[8],'ppb')}（8 小時 ${fmt(rw[3])}）</dd>
- <dt>二氧化氮 NO₂</dt><dd>${fmt(rw[9],'ppb')}</dd>
- <dt>二氧化硫 SO₂</dt><dd>${fmt(rw[10],'ppb')}</dd>
- <dt>一氧化碳 CO</dt><dd>${fmt(rw[11],'ppm')}</dd>
- <dt>風</dt><dd>${rw[12]!=null?`${rw[12]} m/s・${dirName(rw[13])}`:'—'}</dd>
- <dt>座標</dt><dd>北緯 ${d.lat.toFixed(3)}°、東經 ${d.lon.toFixed(3)}°</dd></dl>
- ${spark(d.id)}${l.adv?`<p class="adv">${l.adv}</p>`:''}`;
+function spark(s){ // 這個測站最近幾天的變化
+ if(FR.length<2)return'';const Ly=lay(),pts=FR.map((f,i)=>({i,a:val(s,f)})),w=300,h=70,x=d3.scaleLinear([0,FR.length-1],[4,w-4]);
+ const ext=d3.extent(pts.filter(p=>p.a!=null),p=>p.a);if(ext[0]==null)return'';
+ let body='';
+ if(Ly.rain){const mx=Math.max(5,ext[1]),y=d3.scaleLinear([0,mx],[h-2,4]),bw=Math.max(1,(w-8)/FR.length-1);
+  body=pts.map(p=>p.a>0?`<rect x="${x(p.i)-bw/2}" width="${bw}" y="${y(p.a)}" height="${h-2-y(p.a)}" fill="${Ly.col(p.a).c}" stroke="currentColor" stroke-width=".3"/>`:'').join('')}
+ else{const lo=LY==='aqi'?0:ext[0]-1,hi=LY==='aqi'?Math.max(110,ext[1]):ext[1]+1,y=d3.scaleLinear([lo,hi],[h-4,4]);
+  if(LY==='aqi')body=AQ.map((l,i)=>{const a=i?AQ[i-1].max:0,b=Math.min(l.max,hi);return a<hi?`<rect x="0" width="${w}" y="${y(b)}" height="${y(a)-y(b)}" fill="${l.c}" opacity=".28"/>`:''}).join('');
+  body+=`<path d="${d3.line().defined(p=>p.a!=null).x(p=>x(p.i)).y(p=>y(p.a))(pts)}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
+ return `<svg id="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="最近 ${FR.length} 小時的${Ly.short}變化">${body}<line x1="${x(fi)}" x2="${x(fi)}" y1="0" y2="${h}" stroke="currentColor" stroke-dasharray="3 3" opacity=".6"/></svg><div style="font-size:12px;color:var(--mute)">最近 ${FR.length} 小時的${Ly.short}（${Ly.rain?'長條':'折線'}，虛線＝目前選的時間${ext[1]!=null&&!Ly.rain&&LY!=='aqi'?`，範圍 ${ext[0]}–${ext[1]} ${Ly.unit}`:''}）</div>`;
 }
 const DIRS=['北','北北東','東北','東北東','東','東南東','東南','南南東','南','南南西','西南','西南西','西','西北西','西北','北北西'];
 const dirName=v=>v==null?'風向不明':DIRS[Math.round(v/22.5)%16]+'風';
+const RAINCLS=v=>v>=500?'超大豪雨等級':v>=350?'大豪雨等級':v>=200?'豪雨等級':v>=80?'大雨等級':'';
+function showDetail(){
+ const el=$('detail'),d=sel,Ly=lay(),f=FR[fi];
+ if(!d){el.innerHTML=`<h2>${mode==='county'?'縣市資料':'測站資料'}</h2><p class="empty">${mode==='county'?'點選地圖上的縣市。':'點選地圖上的測站或下方列表中的一個測站。'}</p>`;return}
+ const box=v=>{const l=v==null?NA:Ly.col(v);return `<div class="num" style="background:${l.c==='transparent'?'var(--bg)':l.c};color:${l.c==='transparent'?'var(--ink)':l.k}">${v??'—'}</div>`};
+ if(d.county){const a=countyAvg(d.county),ss=ST.filter(s=>s.c===d.county).sort((x,y)=>(val(y,f)??-1e9)-(val(x,f)??-1e9));
+  el.innerHTML=`<h2>${esc(d.county)}</h2><div class="big">${box(a&&a.avg)}<div class="lv">${LY==='aqi'?(a?Ly.col(a.avg).t:'無資料'):Ly.short+' 平均'+(Ly.unit?'（'+Ly.unit+'）':'')}<div style="font-weight:400;font-size:14px;color:var(--mute)">縣市內 ${a?a.n:0} 個測站的平均${a&&LY!=='aqi'?`，最高 ${a.max} ${Ly.unit}`:''}</div></div></div>
+  <dl>${ss.slice(0,40).map(s=>{const v=val(s,f),l=v==null?NA:Ly.col(v);return `<dt>${esc(s.n)}</dt><dd><span class="pill" style="background:${l.c==='transparent'?'var(--bg)':l.c};color:${l.c==='transparent'?'var(--ink)':l.k};min-width:38px;padding:0 6px">${v??'—'}</span> ${LY==='aqi'?l.t:''}</dd>`}).join('')}</dl>${ss.length>40?`<p class="cnt">只列前 40 站，共 ${ss.length} 站。</p>`:''}
+  ${LY==='aqi'&&a?`<p class="adv">${Ly.col(a.avg).adv}</p>`:''}`;return}
+ if(LY==='aqi'){const rw=arow(d.id,f)||[],a=rw[0],l=a==null?NA:Ly.col(a);
+  el.innerHTML=`<h2>${esc(d.n)}測站</h2><div class="big">${box(a)}<div class="lv">${a==null?esc(rw[5]||'無資料'):l.t}<div style="font-weight:400;font-size:14px;color:var(--mute)">${esc(d.c)}・${esc(curT())}</div></div></div>
+  <dl><dt>主要污染物</dt><dd>${esc(rw[4]||'—')}</dd>
+  <dt>PM2.5</dt><dd>${fmt(rw[1],'μg/m³')}${rw[6]!=null?`（移動平均 ${rw[6]}）`:''}</dd>
+  <dt>PM10</dt><dd>${fmt(rw[2],'μg/m³')}${rw[7]!=null?`（移動平均 ${rw[7]}）`:''}</dd>
+  <dt>臭氧 O₃</dt><dd>${fmt(rw[8],'ppb')}（8 小時 ${fmt(rw[3])}）</dd>
+  <dt>二氧化氮 NO₂</dt><dd>${fmt(rw[9],'ppb')}</dd><dt>二氧化硫 SO₂</dt><dd>${fmt(rw[10],'ppb')}</dd><dt>一氧化碳 CO</dt><dd>${fmt(rw[11],'ppm')}</dd>
+  <dt>風</dt><dd>${rw[12]!=null?`${rw[12]} m/s・${dirName(rw[13])}`:'—'}</dd>
+  <dt>座標</dt><dd>北緯 ${d.lat.toFixed(3)}°、東經 ${d.lon.toFixed(3)}°</dd></dl>
+  ${spark(d)}${l.adv?`<p class="adv">${l.adv}</p>`:''}`;return}
+ const v=val(d,f),n=(f&&f.t===WX?.latest&&WX.nowMap[d.id])||{},rc=Ly.rain?RAINCLS(n.R24??(LY==='r24'?v:0)):'';
+ el.innerHTML=`<h2>${esc(d.n)}</h2><div class="big">${box(v)}<div class="lv">${Ly.short}${Ly.unit?'（'+Ly.unit+'）':''}<div style="font-weight:400;font-size:14px;color:var(--mute)">${esc(d.c)}${d.w?' '+esc(d.w):''}・${esc(curT())}</div></div></div>
+ <dl><dt>海拔</dt><dd>${d.alt!=null?Math.round(d.alt)+' 公尺':'—'}</dd>
+ ${d.k.includes('T')?`<dt>氣溫</dt><dd>${fmt(f?.T?.[d.id],'°C')}</dd>`:''}
+ ${n.RH!=null?`<dt>相對濕度</dt><dd>${n.RH}%</dd>`:''}
+ ${n.hi!=null||n.lo!=null?`<dt>今日高／低溫</dt><dd>${fmt(n.hi)}／${fmt(n.lo)} °C</dd>`:''}
+ ${n.ws!=null?`<dt>風</dt><dd>${n.ws} m/s・${dirName(n.wd)}</dd>`:''}
+ ${n.wx?`<dt>天氣</dt><dd>${esc(n.wx)}</dd>`:''}
+ ${d.k.includes('R')?`<dt>過去 1 小時雨量</dt><dd>${fmt(f?.R1?.[d.id]??0,'mm')}</dd><dt>過去 24 小時雨量</dt><dd>${fmt(f?.R24?.[d.id]??0,'mm')}</dd>`:''}
+ ${n.R3!=null?`<dt>過去 3 小時</dt><dd>${n.R3} mm</dd>`:''}${n.Rd!=null?`<dt>今日累積</dt><dd>${n.Rd} mm</dd>`:''}${n.R72!=null?`<dt>過去 3 天</dt><dd>${n.R72} mm</dd>`:''}
+ <dt>座標</dt><dd>北緯 ${d.lat.toFixed(3)}°、東經 ${d.lon.toFixed(3)}°</dd></dl>
+ ${spark(d)}${rc?`<p class="adv">過去 24 小時雨量已達<b>${rc}</b>（氣象署定義，見下方說明）。</p>`:''}${!f||f.t!==WX?.latest?'<p class="cnt">濕度、高低溫與累積雨量只有最新一小時才有。</p>':''}`;
+}
 
-const MN={st:'每個圓點是一個環境部空氣品質監測站，顏色代表該站的 AQI 等級。',surf:'用各測站數值以反距離加權法（IDW）推估測站之間的 AQI，只是估計，山區測站少，誤差較大。',county:'把同一縣市所有測站的 AQI 平均後上色，點選縣市看各站數值。'};
+/* ===== 風場動畫（類似 Windy 的粒子流線） ===== */
+let WD=null,WFld=null,wfKey='';
+const cvs=$('flow'),fx=cvs.getContext('2d'),RM=matchMedia('(prefers-reduced-motion: reduce)');
+let P=[],dpr=1,raf=0;
+function flowSize(){dpr=Math.min(2,devicePixelRatio||1);cvs.width=Math.round(W*dpr);cvs.height=Math.round(H*dpr);flowReset()}
+function flowReset(){fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,cvs.width,cvs.height);P=[]}
+function loadWind(){return fetch('data/wind.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null).then(d=>{WD=d&&d.grid&&d.times&&d.times.length?d:null;wfKey='';setWind()})}
+function setWind(){
+ const t=curT(),on=$('flowon').checked;let key,fld=null,note='';
+ if(WD){let best=-1,bd=1e15;const tt=t?Date.parse(t.replace(' ','T')):0;WD.times.forEach((w,i)=>{const d=Math.abs(Date.parse(w.replace(' ','T'))-tt);if(d<bd){bd=d;best=i}});
+  key='g'+best;if(key!==wfKey){const g=WD.grid;fld={...g,u:WD.u[best],v:WD.v[best],s:.1}}
+  note=`風場：Open-Meteo 數值模式 10 公尺風・${WD.times[best]}${bd>3*36e5?'（與資料時間不同）':''}${WD.source==='SAMPLE'?'（示意）':''}`}
+ else{const af=aFrameAt(t)||AF[AF.length-1];key='s'+(af&&af.t);if(key!==wfKey)fld=stationField(af);note='風場：由空品測站風向風速推估（海上僅供參考）'}
+ if(fld){WFld=fld;wfKey=key}
+ $('windnote').textContent=note;$('windnote').style.display=on&&WFld?'block':'none';
+ if(on&&WFld&&!RM.matches){if(!raf)raf=requestAnimationFrame(step)}else{cancelAnimationFrame(raf);raf=0;flowReset();if(on&&WFld)staticFlow()}
+}
+function stationField(af){
+ const pts=AST.map(s=>{const r=arow(s.id,af);if(!r||r[12]==null||r[13]==null)return null;const a=r[13]*Math.PI/180;return{x:s.lon,y:s.lat,u:-r[12]*Math.sin(a),v:-r[12]*Math.cos(a)}}).filter(Boolean);
+ if(pts.length<3)return null;
+ const g={lon0:117.8,lat0:20.6,step:.2,nx:29,ny:33},u=[],v=[];
+ for(let j=0;j<g.ny;j++)for(let i=0;i<g.nx;i++){const lo=g.lon0+i*g.step,la=g.lat0+j*g.step;let sw=0,su=0,sv=0;
+  for(const p of pts){const d2=((p.x-lo)*.92)**2+(p.y-la)**2+1e-4,w=1/(d2*d2);sw+=w;su+=w*p.u;sv+=w*p.v}u.push(su/sw);v.push(sv/sw)}
+ return{...g,u,v,s:1};
+}
+function windAt(lo,la){const f=WFld;if(!f)return null;const x=(lo-f.lon0)/f.step,y=(la-f.lat0)/f.step;if(x<0||y<0||x>f.nx-1||y>f.ny-1)return null;
+ const i=Math.min(f.nx-2,Math.floor(x)),j=Math.min(f.ny-2,Math.floor(y)),a=x-i,b=y-j,n=f.nx,U=f.u,V=f.v;
+ const q=[j*n+i,j*n+i+1,(j+1)*n+i,(j+1)*n+i+1];if(q.some(k=>U[k]==null))return null;
+ const w=[(1-a)*(1-b),a*(1-b),(1-a)*b,a*b];let u=0,v=0;q.forEach((k,m)=>{u+=w[m]*U[k];v+=w[m]*V[k]});return[u*f.s,v*f.s]}
+const toLL=(x,y)=>proj.invert(T.invert([x,y]));
+function spawn(p){p.x=Math.random()*W;p.y=Math.random()*H;p.a=Math.floor(Math.random()*90);return p}
+const SPD=.154;
+function step(){
+ raf=requestAnimationFrame(step);if(!WFld||!W)return;
+ const N=Math.round(W*H/300);while(P.length<N)P.push(spawn({}));if(P.length>N)P.length=N;
+ fx.setTransform(dpr,0,0,dpr,0,0);
+ fx.globalCompositeOperation='destination-in';fx.fillStyle='rgba(0,0,0,.93)';fx.fillRect(0,0,W,H);
+ fx.globalCompositeOperation='source-over';fx.lineWidth=1.25;fx.lineCap='round';
+ const B=[[],[],[]];
+ for(const p of P){if(--p.a<0){spawn(p);p.a=60+Math.random()*60;continue}
+  const ll=toLL(p.x,p.y),w=ll&&windAt(ll[0],ll[1]);if(!w){spawn(p);continue}
+  const sp=Math.hypot(w[0],w[1]),nx=p.x+w[0]*SPD,ny=p.y-w[1]*SPD;
+  if(nx<0||ny<0||nx>W||ny>H){spawn(p);continue}
+  B[sp<4?0:sp<9?1:2].push(p.x,p.y,nx,ny);p.x=nx;p.y=ny}
+ ['rgba(255,255,255,.45)','rgba(255,255,255,.75)','rgba(255,255,255,.98)'].forEach((c,i)=>{const b=B[i];if(!b.length)return;fx.strokeStyle=c;fx.beginPath();for(let m=0;m<b.length;m+=4){fx.moveTo(b[m],b[m+1]);fx.lineTo(b[m+2],b[m+3])}fx.stroke()});
+}
+function staticFlow(){fx.setTransform(dpr,0,0,dpr,0,0);fx.strokeStyle='rgba(255,255,255,.7)';fx.lineWidth=1.1;fx.beginPath();
+ for(let y=10;y<H;y+=22)for(let x=10;x<W;x+=22){let px=x,py=y;fx.moveTo(px,py);for(let s=0;s<14;s++){const ll=toLL(px,py),w=ll&&windAt(ll[0],ll[1]);if(!w)break;px+=w[0]*.25;py-=w[1]*.25;fx.lineTo(px,py)}}fx.stroke()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(raf);raf=0}else setWind()});
+
+/* ===== 說明區 ===== */
+function explain(){
+ let h='';
+ if(LY==='aqi')h=`<h2>空氣品質指標（AQI）怎麼看</h2><p style="margin:0 0 10px;color:var(--mute);max-width:80ch">AQI 是把臭氧（O₃）、細懸浮微粒（PM2.5）、懸浮微粒（PM10）、一氧化碳（CO）、二氧化硫（SO₂）、二氧化氮（NO₂）六種污染物的濃度，各自換算成 0–500 的副指標，再取最大的那一個當作該測站的 AQI；取到最大值的污染物就是「主要污染物」。AQI 超過 50 時才會標示主要污染物。</p>
+ <div class="scroll"><table><thead><tr><th>AQI</th><th>狀態與顏色</th><th>活動建議（依環境部建議整理）</th></tr></thead><tbody>${AQ.map(l=>`<tr><td style="white-space:nowrap">${l.r}</td><td style="white-space:nowrap"><span class="pill" style="background:${l.c};color:${l.k}">${l.t}</span><div style="font-size:12px;color:var(--mute);margin-top:4px">${l.c}</div></td><td>${l.adv}</td></tr>`).join('')}</tbody></table></div>`;
+ else if(LY==='temp')h=`<h2>氣溫怎麼看</h2><p style="max-width:80ch">氣溫資料來自中央氣象署的自動氣象站與署屬測站，是每個整點的觀測值。台灣山地多，<b>海拔每升高 100 公尺，氣溫大約下降 0.6°C</b>（氣溫垂直遞減率），所以中央山脈一帶的測站明顯比平地冷。點選測站可以看到海拔，試著比較同一緯度平地和山區測站的溫差。</p><p style="max-width:80ch;color:var(--mute)">「分布面」是用測站數值內插，沒有考慮地形，測站之間如果隔著高山，推估的溫度會有誤差。冬季東北季風時，北部和東北部常比中南部冷，按 ▶ 也可以看到白天和夜晚的溫差。</p>`;
+ else h=`<h2>雨量怎麼看</h2><p style="max-width:80ch">雨量資料來自中央氣象署全台一千多個自動雨量站。「時雨量」是過去 1 小時的雨量，「24 小時雨量」是過去 24 小時的累積雨量，單位是毫米（mm）。</p>
+ <div class="scroll"><table><thead><tr><th>等級</th><th>中央氣象署的定義（2020 年起）</th></tr></thead><tbody>
+ <tr><td>大雨</td><td>24 小時累積雨量達 80 毫米以上，或時雨量達 40 毫米以上</td></tr>
+ <tr><td>豪雨</td><td>24 小時累積雨量達 200 毫米以上，或 3 小時累積雨量達 100 毫米以上</td></tr>
+ <tr><td>大豪雨</td><td>24 小時累積雨量達 350 毫米以上</td></tr>
+ <tr><td>超大豪雨</td><td>24 小時累積雨量達 500 毫米以上</td></tr></tbody></table></div>
+ <p style="max-width:80ch;color:var(--mute)">冬季東北季風時，迎風的北海岸、基隆、宜蘭和東北部山區常下雨，背風的中南部則多半乾燥；夏季西南氣流和颱風時則相反。可以打開風場動畫一起看。</p>`;
+ $('expl').innerHTML=h;
+}
+
+/* ===== 操作 ===== */
+const MN={st:'每個圓點是一個測站，顏色代表數值的等級。',surf:'用各測站數值以反距離加權法（IDW）推估測站之間的數值，只是估計，測站少的山區誤差較大。',county:'把同一縣市所有測站的數值平均後上色，點選縣市看各站數值。'};
 function setMode(m){mode=m;document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));$('mnote').textContent=MN[m];$('vals').disabled=m==='county';
  if(m==='county'&&sel&&sel.id)sel={county:sel.c};else if(m!=='county'&&sel&&sel.county)sel=null;render()}
+function setLayer(l){
+ if(l!=='aqi'&&!WX){$('lgn').textContent='氣溫與雨量資料還沒有準備好。';return}
+ stop();const keep=sel&&sel.id?null:sel;LY=l;sel=keep;surfKey='';
+ document.querySelectorAll('#layers button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.l===l)));
+ setLayerData();explain();intro();render()}
+$('layers').onclick=e=>{const b=e.target.closest('button');if(b)setLayer(b.dataset.l)};
 $('mode').onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)};
-$('vals').onchange=render;$('wind').onchange=render;
+$('vals').onchange=render;$('wind').onchange=render;$('flowon').onchange=()=>{flowReset();setWind()};
 $('tr').oninput=e=>{fi=+e.target.value;render()};
-$('now').onclick=()=>{stop();fi=F.length-1;$('tr').value=fi;render()};
+$('now').onclick=()=>{stop();fi=FR.length-1;$('tr').value=fi;render()};
 function stop(){if(timer){clearInterval(timer);timer=null;$('play').textContent='▶';$('play').setAttribute('aria-label','播放逐時變化')}}
-$('play').onclick=()=>{if(timer)return stop();if(fi>=F.length-1)fi=0;$('play').textContent='❚❚';$('play').setAttribute('aria-label','暫停');
- timer=setInterval(()=>{if(fi>=F.length-1)return stop();fi++;$('tr').value=fi;render()},mode==='surf'?650:450)};
+$('play').onclick=()=>{if(timer)return stop();if(fi>=FR.length-1)fi=0;$('play').textContent='❚❚';$('play').setAttribute('aria-label','暫停');
+ timer=setInterval(()=>{if(fi>=FR.length-1)return stop();fi++;$('tr').value=fi;render()},mode==='surf'?700:450)};
 $('tb').onclick=e=>{const r=e.target.closest('tr');if(r)pick(r.dataset.id)};
 $('tb').onkeydown=e=>{if(e.key==='Enter'){const r=e.target.closest('tr');if(r)pick(r.dataset.id)}};
 function pick(id){const s=ST.find(s=>s.id===id);if(!s)return;if(mode==='county')setMode('st');select(s);$('wrap').scrollIntoView({behavior:'smooth',block:'nearest'})}
 svg.on('click',()=>select(null));
 
 function intro(){
- const f=F[F.length-1],ok=ST.filter(s=>aqiOf(s.id,f)!=null),bad=ok.filter(s=>aqiOf(s.id,f)>100).length;
- const cs=d3.rollups(ok,v=>d3.mean(v,s=>aqiOf(s.id,f)),s=>s.c).sort((a,b)=>b[1]-a[1]);
- $('intro').textContent=f?`${f.t} 全台 ${ok.length} 個測站中，有 ${bad} 站的 AQI 超過 100（對敏感族群不健康以上）。平均最高的縣市是${cs.slice(0,2).map(c=>c[0]).join('、')}，最低的是${cs.slice(-2).map(c=>c[0]).reverse().join('、')}。可切換呈現方式，或按 ▶ 播放最近 ${F.length} 小時的變化。`:'目前沒有空氣品質資料。';
- $('demo').style.display=D.source==='SAMPLE'?'block':'none';
- $('src').innerHTML=D.source==='MOENV'?`資料來源：環境部環境資料開放平臺「空氣品質指標(AQI)」（aqx_p_432），每小時自動更新。最後檢查 ${esc(D.updated)}（台灣時間）。配色：環境部空氣品質指標六級顏色（與美國環保署 AQI 相同）。`:'目前為示意資料。設定完成後資料來源為環境部環境資料開放平臺「空氣品質指標(AQI)」（aqx_p_432）。';
+ const f=FR[FR.length-1];if(!f){$('intro').textContent='資料載入中…';return}
+ const vs=ST.map(s=>({s,v:val(s,f)})).filter(p=>p.v!=null);
+ const cs=d3.rollups(vs,v=>d3.mean(v,p=>p.v),p=>p.s.c).sort((a,b)=>b[1]-a[1]);
+ const name=c=>c.map(x=>x[0]).join('、');
+ if(LY==='aqi'){const bad=vs.filter(p=>p.v>100).length;$('intro').textContent=`${f.t} 全台 ${vs.length} 個空品測站中，有 ${bad} 站的 AQI 超過 100（對敏感族群不健康以上）。平均最高的縣市是${name(cs.slice(0,2))}，最低的是${name(cs.slice(-2).reverse())}。`}
+ else if(LY==='temp'){const mx=d3.greatest(vs,p=>p.v),mn=d3.least(vs,p=>p.v);$('intro').textContent=`${f.t} 全台 ${vs.length} 個氣象站，最高溫在${mx.s.c}${mx.s.n}（${mx.v}°C），最低溫在${mn.s.c}${mn.s.n}（${mn.v}°C，海拔 ${Math.round(mn.s.alt??0)} 公尺）。`}
+ else{const wet=vs.filter(p=>p.v>0),mx=d3.greatest(vs,p=>p.v);$('intro').textContent=`${f.t} 全台 ${vs.length} 個雨量站中，有 ${wet.length} 站${LY==='r1'?'在過去 1 小時':'在過去 24 小時'}有降雨${mx&&mx.v>0?`，最大在${mx.s.c}${mx.s.n}（${mx.v} 毫米）`:''}。`}
+ $('intro').textContent+=` 可切換資料與呈現方式，或按 ▶ 播放最近 ${FR.length} 小時的變化。`;
+ const sa=A?.source==='SAMPLE',sw=WX?.source==='SAMPLE';
+ $('demo').style.display=(LY==='aqi'?sa:sw)?'block':'none';
+ $('demo').innerHTML=LY==='aqi'?'目前顯示的是<b>示意資料</b>，測站位置為約略位置、數值為虛構，只用來預覽版面。依說明設定好環境部 API 金鑰後，會自動換成環境部的即時監測資料。':'目前顯示的是<b>示意資料</b>，測站位置和數值都是虛構的，只用來預覽版面。自動更新流程第一次執行後，會換成中央氣象署的即時觀測資料。';
+ const s1=A?.source==='MOENV'?`空氣品質：環境部環境資料開放平臺「空氣品質指標(AQI)」（aqx_p_432），每小時更新，最後檢查 ${esc(A.updated)}。`:'空氣品質：目前為示意資料（設定完成後為環境部 aqx_p_432）。';
+ const s2=WX?.source==='CWA'?`氣溫與雨量：中央氣象署開放資料平台「自動氣象站-氣象觀測資料」（O-A0001-001）、「現在天氣觀測報告」（O-A0003-001）、「自動雨量站-雨量觀測資料」（O-A0002-001），每小時更新，最後檢查 ${esc(WX.updated)}。`:'氣溫與雨量：目前為示意資料（設定完成後為中央氣象署 O-A0001-001、O-A0003-001、O-A0002-001）。';
+ const s3=WD?.source==='Open-Meteo'?'風場：Open-Meteo 數值模式 10 公尺風（CC BY 4.0）。':'';
+ $('src').innerHTML=`資料來源：${s1}${s2}${s3}時間皆為台灣時間。`;
 }
-function load(){return fetch('data/aqi.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw r.status;return r.json()}).then(d=>{
- const atEnd=!F.length||fi===F.length-1,cur=F[fi]&&F[fi].t;
- D=d;ST=Object.entries(d.stations||{}).map(([id,s])=>({id,...s,c:tw(s.c)}));F=d.frames||[];
- fi=atEnd?F.length-1:Math.max(0,F.findIndex(f=>f.t===cur));$('tr').max=Math.max(0,F.length-1);$('tr').value=fi;$('tr').disabled=F.length<2;
- if(sel&&sel.id)sel=ST.find(s=>s.id===sel.id)||null;surfKey='';intro();render()})}
+
+function loadAQ(){return fetch('data/aqi.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw r.status;return r.json()}).then(d=>{
+ A=d;AST=Object.entries(d.stations||{}).map(([id,s])=>({id,...s,c:tw(s.c),k:'A'}));AF=d.frames||[]})}
+function loadWX(){return fetch('data/weather.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null).then(d=>{
+ if(!d||!d.ids){WX=null;return}
+ const ids=d.ids;WST=ids.map((id,i)=>{const v=d.st[i];return{id,n:v[0],c:tw(v[1]),w:v[2],lat:v[3],lon:v[4],alt:v[5],k:v[6]||''}});
+ const tix=d.tix||[];
+ WF=(d.frames||[]).map(f=>{const o={t:f.t,hasR:true};if(f.T){o.T={};f.T.forEach((v,j)=>{if(v!=null)o.T[ids[tix[j]]]=v})}
+  for(const key of ['R1','R24']){o[key]={};if(f[key])for(const [i,v] of Object.entries(f[key]))o[key][ids[+i]]=v}return o});
+ d.nowMap={};for(const [i,v] of Object.entries(d.now||{}))d.nowMap[ids[+i]]=v;WX=d})}
+function loadAll(first){
+ const atEnd=!FR.length||fi===FR.length-1,cur=curT();
+ return Promise.all([loadAQ().catch(e=>{$('intro').textContent='空氣品質資料讀取失敗（'+e+'），請稍後重新整理。'}),loadWX(),loadWind()]).then(()=>{
+  document.querySelectorAll('#layers button').forEach(b=>{if(b.dataset.l!=='aqi')b.disabled=!WX});
+  if(LY!=='aqi'&&!WX)LY='aqi';
+  FR=[];setLayerData();
+  if(!atEnd&&cur){const j=FR.findIndex(f=>f.t===cur);if(j>=0){fi=j;$('tr').value=fi}}
+  if(sel&&sel.id)sel=ST.find(s=>s.id===sel.id)||null;
+  surfKey='';if(first)explain();intro();render()})}
 fetch('counties.json').then(r=>r.json()).then(topo=>{
  feats=topojson.feature(topo,topo.objects.counties).features;nation=topojson.feature(topo,topo.objects.nation);
  setMode('st');draw();
 });
-load().catch(e=>{$('intro').textContent='空氣品質資料讀取失敗（'+e+'），請稍後重新整理。'});
-setInterval(()=>{if(!timer)load().catch(()=>{})},10*60*1000);
-let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{if(feats.length){surfKey='';draw()}},120)}).observe(wrap);
+loadAll(true);
+setInterval(()=>{if(!timer)loadAll(false)},10*60*1000);
+let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{if(feats.length){draw();flowSize()}},120)}).observe(wrap);
 }
 </script>
 </body></html>
