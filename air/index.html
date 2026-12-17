@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台灣空氣品質互動式地圖</title>
+<meta name="claude:search" content="台灣空氣品質指標（AQI）互動式地圖，以衛星影像為底圖，各監測站依六級 AQI 顏色上色。可切換測站、內插分布面與縣市平均，顯示風向，並用時間軸播放逐時變化。類似空氣品質監測網的即時地圖。">
+<meta name="description" content="環境部全台空氣品質監測站的空氣品質指標（AQI）互動式地圖，依環境部與美國環保署相同的六級標準配色，可切換測站、內插分布面、縣市平均三種呈現方式，並播放最近幾天的逐時變化。">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a1622);--ink:light-dark(#10202e,#e8eef3);--mute:light-dark(#506373,#9fb1bf);--line:light-dark(#dbe3ea,#1f3346);--card:light-dark(#f3f6f9,#102233);--acc:#0b7a75}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+header,main,section,footer{max-width:1240px;margin:0 auto;padding:0 16px}
+header{padding-top:22px;padding-bottom:14px}
+h1{font-size:clamp(26px,4.2vw,44px);line-height:1.1;margin:0 0 8px;font-weight:900}
+header p{margin:0;color:var(--mute);max-width:75ch}
+#demo{display:none;margin:10px 0 0;padding:10px 14px;border-radius:8px;background:#fff3cd;color:#664d03;font-size:15px;max-width:75ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+#wrap{position:relative;background:#0b2a45;border-radius:10px;overflow:hidden;aspect-ratio:4/5;max-height:82vh;width:100%}
+@media(max-width:860px){#wrap{max-height:none}}
+#map{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.county{fill:transparent;stroke:#fff;stroke-opacity:.85;stroke-width:.9;vector-effect:non-scaling-stroke}
+.county.hit{stroke:#ffd166;stroke-width:2.6;stroke-opacity:1}
+.cfill{stroke:none;opacity:.78;transition:fill .3s}
+.sealabel{fill:#fff;opacity:.75;paint-order:stroke;stroke:rgba(0,20,40,.55);stroke-width:3px;font-size:13px;font-weight:500;letter-spacing:.1em;pointer-events:none}
+.clab{fill:#10202e;paint-order:stroke;stroke:rgba(255,255,255,.85);stroke-width:3px;font-weight:700;text-anchor:middle;pointer-events:none}
+.st{cursor:pointer}
+.st circle.b{stroke:#fff;stroke-width:1.6}
+.st text{font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.st .selr{fill:none;stroke:#fff;stroke-width:2.4;display:none}
+.st.sel .selr{display:block}
+.wind{stroke:#fff;fill:#fff;opacity:.95;pointer-events:none}
+#surf{opacity:.72}
+.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:44px;height:44px;border-radius:8px;border:0;background:rgba(255,255,255,.92);color:#10202e;font:700 22px/1 system-ui;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,tr:focus-visible{outline:3px solid #ffb400;outline-offset:2px}
+#stamp{position:absolute;left:10px;top:10px;background:rgba(10,22,34,.82);color:#fff;padding:6px 10px;border-radius:8px;font-size:14px;font-weight:500;pointer-events:none}
+aside{display:grid;gap:14px}
+.box{background:var(--card);border-radius:10px;padding:16px}
+.box h2{font-size:17px;margin:0 0 10px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px}
+.seg button{min-height:40px;border:0;border-radius:7px;background:transparent;color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff;font-weight:700}
+.chk{display:flex;align-items:center;gap:10px;margin:12px 0 0;min-height:32px;cursor:pointer}.chk input{width:20px;height:20px;accent-color:var(--acc);margin:0}
+.trow{display:flex;gap:8px;align-items:center;margin-top:6px}
+.trow button{width:44px;height:44px;flex:none;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:18px;cursor:pointer}
+input[type=range]{flex:1;accent-color:var(--acc);height:44px}
+#tlab{font-weight:700;font-size:15px}
+.legend{display:grid;gap:4px;font-size:14px}
+.legend .it{display:grid;grid-template-columns:22px 62px minmax(0,1fr) auto;align-items:center;gap:8px;padding:3px 4px;border-radius:6px}
+.legend .it .c{color:var(--mute)}
+.sw{width:20px;height:20px;border-radius:5px;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.25) inset}
+#detail .empty{color:var(--mute);margin:0}
+#detail .big{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+#detail .num{font-size:44px;font-weight:900;line-height:1;padding:6px 12px;border-radius:10px;min-width:84px;text-align:center}
+#detail .lv{font-weight:700;font-size:17px;line-height:1.3}
+#detail dl{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:5px 10px;margin:12px 0 0;font-size:15px}
+#detail dt{color:var(--mute)}#detail dd{margin:0;font-weight:500}
+#detail .adv{margin:12px 0 0;font-size:14px;padding:10px 12px;border-radius:8px;background:var(--bg)}
+#spark{display:block;width:100%;height:70px;margin-top:10px}
+section{margin-top:22px}
+section h2{font-size:20px;margin:0 0 8px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:500}
+#tb tr{cursor:pointer}#tb tr:hover,#tb tr.sel{background:var(--card)}
+.pill{display:inline-block;min-width:44px;text-align:center;padding:2px 8px;border-radius:6px;font-weight:700}
+#std td{white-space:normal;vertical-align:top}#std td:first-child,#std td:nth-child(2){white-space:nowrap}
+footer{color:var(--mute);font-size:13px;padding-top:18px;padding-bottom:28px}
+footer a{color:inherit}
+#tip{position:absolute;pointer-events:none;background:rgba(10,22,34,.92);color:#fff;padding:6px 9px;border-radius:6px;font-size:13px;display:none;white-space:nowrap}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 6px}}
+</style></head><body>
+<header>
+<h1>台灣空氣品質互動式地圖</h1>
+<p id="intro">空氣品質資料載入中…</p>
+<p id="demo">目前顯示的是<b>示意資料</b>，測站位置為約略位置、數值為虛構，只用來預覽版面。依說明設定好環境部 API 金鑰後，會自動換成環境部的即時監測資料。</p>
+</header>
+<main>
+<div id="wrap"><svg id="map" role="img" aria-label="台灣衛星影像、縣市界與空氣品質指標分布圖"></svg>
+<div id="stamp"></div>
+<div class="zoom"><button id="zin" aria-label="放大">+</button><button id="zout" aria-label="縮小">−</button><button id="zreset" aria-label="重設視角" style="font-size:15px">⟲</button></div>
+<div id="tip"></div></div>
+<aside>
+<div class="box">
+<h2>顯示方式</h2>
+<div class="seg" id="mode" role="group" aria-label="呈現方式">
+<button data-m="st" aria-pressed="true">測站</button><button data-m="surf" aria-pressed="false">分布面</button><button data-m="county" aria-pressed="false">縣市平均</button></div>
+<p id="mnote" style="margin:8px 0 0;font-size:14px;color:var(--mute)"></p>
+<label class="chk"><input type="checkbox" id="vals">在測站上顯示 AQI 數值</label>
+<label class="chk"><input type="checkbox" id="wind">顯示風向（箭頭指向風吹去的方向）</label>
+<div style="margin-top:14px;font-weight:500">時間（台灣時間）</div>
+<div id="tlab"></div>
+<div class="trow"><button id="play" aria-label="播放逐時變化">▶</button><input type="range" id="tr" min="0" max="0" value="0" aria-label="選擇時間"><button id="now" aria-label="回到最新一小時" style="font-size:13px">最新</button></div>
+</div>
+<div class="box" id="detail" aria-live="polite"><h2>測站資料</h2><p class="empty">點選地圖上的測站、縣市或下方列表中的一個測站。</p></div>
+<div class="box"><h2>AQI 分級與配色</h2><div class="legend" id="lg"></div>
+<p style="margin:10px 0 0;font-size:13px;color:var(--mute)">配色依環境部空氣品質指標六級顏色，與美國環保署（US EPA）AQI 國際通用色相同。數字為目前這個小時各級的測站數。</p></div>
+</aside>
+</main>
+<section><h2 id="lt">各測站 AQI</h2>
+<div class="scroll"><table><thead><tr><th>測站</th><th>縣市</th><th>AQI</th><th>狀態</th><th>主要污染物</th><th>PM2.5</th><th>PM10</th><th>O₃ 8 小時</th></tr></thead><tbody id="tb"></tbody></table></div>
+</section>
+<section><h2>空氣品質指標（AQI）怎麼看</h2>
+<p style="margin:0 0 10px;color:var(--mute);max-width:80ch">AQI 是把臭氧（O₃）、細懸浮微粒（PM2.5）、懸浮微粒（PM10）、一氧化碳（CO）、二氧化硫（SO₂）、二氧化氮（NO₂）六種污染物的濃度，各自換算成 0–500 的副指標，再取最大的那一個當作該測站的 AQI；取到最大值的污染物就是「主要污染物」。AQI 超過 50 時才會標示主要污染物。</p>
+<div class="scroll"><table id="std"><thead><tr><th>AQI</th><th>狀態與顏色</th><th>活動建議（依環境部建議整理）</th></tr></thead><tbody id="stdb"></tbody></table></div>
+</section>
+<footer><p id="src"></p></footer>
+<script src="d3.min.js"></script><script src="topojson-client.min.js"></script>
+<script>
+{
+const LV=[
+ {max:50,t:'良好',c:'#00E400',k:'#10202e',adv:'正常戶外活動。'},
+ {max:100,t:'普通',c:'#FFFF00',k:'#10202e',adv:'極特殊敏感族群建議注意可能產生的咳嗽或呼吸急促症狀，但仍可正常戶外活動。'},
+ {max:150,t:'對敏感族群不健康',c:'#FF7E00',k:'#10202e',adv:'一般民眾如果有不適（如眼痛、咳嗽或喉嚨痛），應考慮減少戶外活動。學生仍可進行戶外活動，但建議減少長時間劇烈運動。敏感族群（有心臟、呼吸道及心血管疾病的人、孩童及老年人）建議減少體力消耗劇烈的活動及戶外活動，必要外出應配戴口罩。'},
+ {max:200,t:'對所有族群不健康',c:'#FF0000',k:'#ffffff',adv:'一般民眾如果有不適，應減少體力消耗劇烈的活動及戶外活動，必要外出應配戴口罩。學生應避免長時間劇烈運動，進行其他戶外活動時應增加休息時間。敏感族群建議留在室內並減少體力消耗活動。'},
+ {max:300,t:'非常不健康',c:'#8F3F97',k:'#ffffff',adv:'一般民眾應減少戶外活動。學生應立即停止戶外活動，並將課程調整於室內進行。敏感族群應留在室內並減少體力消耗活動，必要外出應配戴口罩。'},
+ {max:1e9,t:'危害',c:'#7E0023',k:'#ffffff',adv:'一般民眾應避免戶外活動，室內應緊閉門窗，必要外出應配戴口罩等防護用具。學生應立即停止戶外活動，並將課程調整於室內進行。敏感族群應留在室內並避免體力消耗活動。'}];
+const NA={t:'無資料',c:'#9aa5ad',k:'#10202e'};
+const RANGE=['0 – 50','51 – 100','101 – 150','151 – 200','201 – 300','301 – 500'];
+const lvOf=a=>a==null?NA:LV.find(l=>a<=l.max);
+const lvI=a=>a==null?-1:LV.findIndex(l=>a<=l.max);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const tw=s=>String(s||'').replace(/台/g,'臺');
+const fmt=(v,u)=>v==null?'—':v+(u?' '+u:'');
+
+$('stdb').innerHTML=LV.map((l,i)=>`<tr><td>${RANGE[i]}</td><td><span class="pill" style="background:${l.c};color:${l.k}">${l.t}</span><div style="font-size:12px;color:var(--mute);margin-top:4px">${l.c}</div></td><td>${l.adv}</td></tr>`).join('');
+
+let D=null,ST=[],F=[],fi=0,mode='st',sel=null,feats=[],nation=null,k=1,timer=null;
+const svg=d3.select('#map'),wrap=$('wrap'),tip=$('tip');
+const defs=svg.append('defs'),clip=defs.append('clipPath').attr('id','landclip').append('path');
+const gRoot=svg.append('g'),gSat=gRoot.append('image').attr('href','sat.jpg').attr('preserveAspectRatio','none'),
+ gCF=gRoot.append('g'),gSurf=gRoot.append('image').attr('id','surf').attr('clip-path','url(#landclip)').attr('preserveAspectRatio','none'),
+ gLand=gRoot.append('g'),gLab=gRoot.append('g'),gWind=gRoot.append('g'),gCL=gRoot.append('g'),gSt=gRoot.append('g');
+let proj=d3.geoMercator(),path=d3.geoPath(proj),W=0,H=0;
+const sc=()=>1/Math.sqrt(k);
+const place=d=>{const p=proj([d.lon,d.lat]);return `translate(${p[0]},${p[1]}) scale(${sc()})`};
+const zoom=d3.zoom().scaleExtent([1,10]).on('zoom',e=>{k=e.transform.k;gRoot.attr('transform',e.transform);gSt.selectAll('g.st').attr('transform',place);gWind.selectAll('g').attr('transform',d=>place(d)+` rotate(${d.r})`);gLab.selectAll('text').style('font-size',d=>(d.fs/k)+'px');gCL.selectAll('text').style('font-size',(12/Math.sqrt(k))+'px')});
+svg.call(zoom);
+$('zin').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1.6);
+$('zout').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.6);
+$('zreset').onclick=()=>svg.transition().duration(300).call(zoom.transform,d3.zoomIdentity);
+
+function fitProj(w,h){
+ const C=[120.94,23.7];proj.center(C).translate([0,0]).scale(1);
+ const e0=proj([118.25,26.45]),e1=proj([123.1,20.95]),i0=proj([118.125,27.0591]),i1=proj([123.75,19.3111]);
+ const s1=Math.min((w-24)/(2*Math.max(-e0[0],e1[0])),(h-24)/(2*Math.max(-e0[1],e1[1])));
+ const s2=Math.max(w/(2*Math.min(-i0[0],i1[0])),h/(2*Math.min(-i0[1],i1[1])));
+ proj.scale(Math.max(s1,s2)).translate([w/2,h/2]);
+}
+const row=(sid,f=F[fi])=>f&&f.v[sid]||null;
+const aqiOf=(sid,f)=>{const r=row(sid,f);return r?r[0]:null};
+const cName=f=>tw(f.properties.COUNTYNAME);
+function countyAvg(name,f=F[fi]){const v=ST.filter(s=>s.c===name).map(s=>aqiOf(s.id,f)).filter(a=>a!=null);return v.length?{avg:Math.round(d3.mean(v)),n:v.length,max:d3.max(v)}:null}
+
+function draw(){
+ W=wrap.clientWidth;H=wrap.clientHeight;svg.attr('viewBox',`0 0 ${W} ${H}`);
+ fitProj(W,H);zoom.translateExtent([[0,0],[W,H]]).extent([[0,0],[W,H]]);
+ const a=proj([118.125,27.0591]),b=proj([123.75,19.3111]);
+ gSat.attr('x',a[0]).attr('y',a[1]).attr('width',b[0]-a[0]).attr('height',b[1]-a[1]);
+ clip.attr('d',path(nation));
+ gLand.selectAll('path').data(feats).join('path').attr('class','county').attr('d',path)
+  .on('click',(e,f)=>{if(mode!=='county')return;e.stopPropagation();select({county:cName(f)})})
+  .style('cursor',()=>mode==='county'?'pointer':null);
+ gCF.selectAll('path').data(feats).join('path').attr('class','cfill').attr('d',path);
+ const L=[{t:'臺灣海峽',p:[119.45,24.25],fs:14},{t:'太平洋',p:[122.6,22.4],fs:16}];
+ gLab.selectAll('text').data(L).join('text').attr('class','sealabel').attr('x',d=>proj(d.p)[0]).attr('y',d=>proj(d.p)[1]).attr('text-anchor','middle').style('font-size',d=>(d.fs/k)+'px').text(d=>d.t);
+ render();
+}
+
+/* 反距離加權（IDW）內插：只用同一時段有資料的測站，畫在畫布上再裁切到陸地 */
+let surfKey='';
+function surface(){
+ const f=F[fi],key=fi+'|'+W+'x'+H+'|'+(D&&D.latest);
+ if(mode!=='surf'){gSurf.style('display','none');return}
+ gSurf.style('display',null);if(key===surfKey)return;surfKey=key;
+ const pts=ST.map(s=>({s,a:aqiOf(s.id,f)})).filter(p=>p.a!=null).map(p=>({x:p.s.lon,y:p.s.lat,a:p.a}));
+ const cell=3,cw=Math.ceil(W/cell),ch=Math.ceil(H/cell),cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+ const ctx=cv.getContext('2d'),img=ctx.createImageData(cw,ch),rgb=LV.map(l=>{const c=d3.rgb(l.c);return[c.r,c.g,c.b]});
+ // 只算陸地外框範圍內的格子
+ const bb=path.bounds(nation),x0=Math.max(0,Math.floor(bb[0][0]/cell)),x1=Math.min(cw,Math.ceil(bb[1][0]/cell)),y0=Math.max(0,Math.floor(bb[0][1]/cell)),y1=Math.min(ch,Math.ceil(bb[1][1]/cell));
+ for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){
+  const ll=proj.invert([(i+.5)*cell,(j+.5)*cell]);if(!ll)continue;
+  const cl=Math.cos(ll[1]*Math.PI/180);let sw=0,sv=0,hit=null,best=[];
+  for(const p of pts){const dx=(p.x-ll[0])*cl,dy=p.y-ll[1],d2=dx*dx+dy*dy;if(d2<1e-7){hit=p.a;break}
+   if(best.length<8){best.push([d2,p.a]);if(best.length===8)best.sort((a,b)=>a[0]-b[0])}
+   else if(d2<best[7][0]){best[7]=[d2,p.a];best.sort((a,b)=>a[0]-b[0])}}
+  let v=hit;if(v==null){for(const [d2,a] of best){const w=1/Math.pow(d2,1.25);sw+=w;sv+=w*a}v=sv/sw}
+  const c=rgb[lvI(Math.round(v))],o=(j*cw+i)*4;img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=255}
+ ctx.putImageData(img,0,0);
+ gSurf.attr('x',0).attr('y',0).attr('width',cw*cell).attr('height',ch*cell).attr('href',cv.toDataURL());
+}
+
+function render(){
+ if(!feats.length||!D)return;
+ const f=F[fi];
+ $('stamp').textContent=(f?f.t:'')+(D.source==='SAMPLE'?'（示意資料）':'');
+ $('tlab').textContent=f?`${f.t}${fi===F.length-1?'（最新）':''}`:'';
+ // 縣市平均
+ gCF.style('display',mode==='county'?null:'none').selectAll('path').attr('fill',ft=>{const a=countyAvg(cName(ft));return a?lvOf(a.avg).c:'transparent'});
+ const cl=mode==='county'?feats.map(ft=>{const a=countyAvg(cName(ft));if(!a)return null;const c=path.centroid(ft);return{x:c[0],y:c[1],t:a.avg}}).filter(Boolean):[];
+ gCL.selectAll('text').data(cl).join('text').attr('class','clab').attr('x',d=>d.x).attr('y',d=>d.y).style('font-size',(12/Math.sqrt(k))+'px').text(d=>d.t);
+ gLand.selectAll('path').style('cursor',mode==='county'?'pointer':null).classed('hit',ft=>sel&&sel.county===cName(ft));
+ surface();
+ // 測站
+ const showSt=mode!=='county',vals=$('vals').checked,r=vals?11:6.5;
+ const data=showSt?[...ST].sort((a,b)=>(aqiOf(a.id)??-1)-(aqiOf(b.id)??-1)):[];
+ gSt.selectAll('g.st').data(data,d=>d.id).join(en=>{const g=en.append('g').attr('class','st');g.append('circle').attr('class','selr');g.append('circle').attr('class','b');g.append('text');return g})
+  .attr('transform',place).order()
+  .classed('sel',d=>sel&&sel.id===d.id)
+  .each(function(d){const a=aqiOf(d.id),l=lvOf(a),g=d3.select(this);
+   g.select('circle.b').attr('r',mode==='surf'&&!vals?4.5:r).attr('fill',l.c);
+   g.select('circle.selr').attr('r',r+5);
+   g.select('text').attr('fill',l.k).style('font-size',(a!=null&&a>=100?9:10.5)+'px').text(vals?(a??'—'):'')})
+  .on('click',(e,d)=>{e.stopPropagation();select(d)})
+  .on('pointermove',(e,d)=>{const b=wrap.getBoundingClientRect(),a=aqiOf(d.id);tip.style.display='block';tip.textContent=`${d.n}（${d.c}）AQI ${a??'—'}・${lvOf(a).t}`;tip.style.left=Math.min(e.clientX-b.left+12,b.width-220)+'px';tip.style.top=(e.clientY-b.top+12)+'px'})
+  .on('pointerleave',()=>tip.style.display='none');
+ if(sel&&sel.id)gSt.selectAll('g.st.sel').raise();
+ // 風向
+ const wd=$('wind').checked?ST.map(s=>{const rw=row(s.id);if(!rw||rw[13]==null||rw[12]==null||rw[12]<0.3)return null;return{...s,r:(rw[13]+180)%360,sp:rw[12]}}).filter(Boolean):[];
+ gWind.selectAll('g').data(wd,d=>d.id).join(en=>{const g=en.append('g').attr('class','wind');g.append('line');g.append('path');return g})
+  .attr('transform',d=>place(d)+` rotate(${d.r})`)
+  .each(function(d){const L=10+Math.min(d.sp,10)*2.2,g=d3.select(this);g.select('line').attr('x1',0).attr('y1',0).attr('x2',0).attr('y2',-L).attr('stroke-width',1.8);g.select('path').attr('d',`M0,${-L-6}L-4,${-L+1}L4,${-L+1}Z`).attr('stroke','none')});
+ // 圖例計數
+ const cnt=LV.map(()=>0);let na=0;ST.forEach(s=>{const i=lvI(aqiOf(s.id));i<0?na++:cnt[i]++});
+ $('lg').innerHTML=LV.map((l,i)=>`<div class="it"><span class="sw" style="background:${l.c}"></span><span>${RANGE[i]}</span><span>${l.t}</span><span class="c">${cnt[i]} 站</span></div>`).join('')+(na?`<div class="it"><span class="sw" style="background:${NA.c}"></span><span>—</span><span>無資料／維護中</span><span class="c">${na} 站</span></div>`:'');
+ // 列表
+ const rows=[...ST].sort((a,b)=>(aqiOf(b.id)??-1)-(aqiOf(a.id)??-1));
+ $('lt').textContent=`各測站 AQI（${f?f.t:''}，共 ${ST.length} 站，由高到低）`;
+ $('tb').innerHTML=rows.map(s=>{const rw=row(s.id)||[],a=rw[0],l=lvOf(a);return `<tr tabindex="0" data-id="${esc(s.id)}"${sel&&sel.id===s.id?' class="sel"':''}><td><b>${esc(s.n)}</b></td><td>${esc(s.c)}</td><td><span class="pill" style="background:${l.c};color:${l.k}">${a??'—'}</span></td><td>${esc(a==null?(rw[5]||'無資料'):l.t)}</td><td>${esc(rw[4]||'—')}</td><td>${fmt(rw[1])}</td><td>${fmt(rw[2])}</td><td>${fmt(rw[3])}</td></tr>`}).join('');
+ showDetail();
+}
+
+function select(d){sel=d;render()}
+function spark(id){ // 這個測站最近幾天的 AQI 變化
+ const pts=F.map((f,i)=>({i,a:aqiOf(id,f)}));if(F.length<2)return'';
+ const w=300,h=70,x=d3.scaleLinear([0,F.length-1],[4,w-4]),mx=Math.max(110,d3.max(pts,p=>p.a)||0),y=d3.scaleLinear([0,mx],[h-4,4]);
+ const bands=LV.map((l,i)=>{const lo=i?LV[i-1].max:0,hi=Math.min(l.max,mx);return lo<mx?`<rect x="0" width="${w}" y="${y(hi)}" height="${y(lo)-y(hi)}" fill="${l.c}" opacity=".28"/>`:''}).join('');
+ const line=d3.line().defined(p=>p.a!=null).x(p=>x(p.i)).y(p=>y(p.a))(pts);
+ return `<svg id="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="最近 ${F.length} 小時的 AQI 變化">${bands}<path d="${line}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/><line x1="${x(fi)}" x2="${x(fi)}" y1="0" y2="${h}" stroke="currentColor" stroke-dasharray="3 3" opacity=".6"/></svg><div style="font-size:12px;color:var(--mute)">最近 ${F.length} 小時的 AQI（虛線＝目前選的時間）</div>`;
+}
+function showDetail(){
+ const el=$('detail'),d=sel;
+ if(!d){el.innerHTML=`<h2>${mode==='county'?'縣市資料':'測站資料'}</h2><p class="empty">${mode==='county'?'點選地圖上的縣市。':'點選地圖上的測站或下方列表中的一個測站。'}</p>`;return}
+ if(d.county){const a=countyAvg(d.county),l=lvOf(a&&a.avg),ss=ST.filter(s=>s.c===d.county).sort((x,y)=>(aqiOf(y.id)??-1)-(aqiOf(x.id)??-1));
+  el.innerHTML=`<h2>${esc(d.county)}</h2><div class="big"><div class="num" style="background:${l.c};color:${l.k}">${a?a.avg:'—'}</div><div class="lv">${l.t}<div style="font-weight:400;font-size:14px;color:var(--mute)">縣市內 ${a?a.n:0} 個測站的平均 AQI</div></div></div>
+  <dl>${ss.map(s=>{const v=aqiOf(s.id),lv=lvOf(v);return `<dt>${esc(s.n)}</dt><dd><span class="pill" style="background:${lv.c};color:${lv.k};min-width:38px;padding:0 6px">${v??'—'}</span> ${lv.t}</dd>`}).join('')}</dl>
+  ${l.adv?`<p class="adv">${l.adv}</p>`:''}`;return}
+ const rw=row(d.id)||[],a=rw[0],l=lvOf(a);
+ el.innerHTML=`<h2>${esc(d.n)}測站</h2><div class="big"><div class="num" style="background:${l.c};color:${l.k}">${a??'—'}</div><div class="lv">${a==null?esc(rw[5]||'無資料'):l.t}<div style="font-weight:400;font-size:14px;color:var(--mute)">${esc(d.c)}・${esc(F[fi]?F[fi].t:'')}</div></div></div>
+ <dl><dt>主要污染物</dt><dd>${esc(rw[4]||'—')}</dd>
+ <dt>PM2.5</dt><dd>${fmt(rw[1],'μg/m³')}${rw[6]!=null?`（移動平均 ${rw[6]}）`:''}</dd>
+ <dt>PM10</dt><dd>${fmt(rw[2],'μg/m³')}${rw[7]!=null?`（移動平均 ${rw[7]}）`:''}</dd>
+ <dt>臭氧 O₃</dt><dd>${fmt(rw[8],'ppb')}（8 小時 ${fmt(rw[3])}）</dd>
+ <dt>二氧化氮 NO₂</dt><dd>${fmt(rw[9],'ppb')}</dd>
+ <dt>二氧化硫 SO₂</dt><dd>${fmt(rw[10],'ppb')}</dd>
+ <dt>一氧化碳 CO</dt><dd>${fmt(rw[11],'ppm')}</dd>
+ <dt>風</dt><dd>${rw[12]!=null?`${rw[12]} m/s・${dirName(rw[13])}`:'—'}</dd>
+ <dt>座標</dt><dd>北緯 ${d.lat.toFixed(3)}°、東經 ${d.lon.toFixed(3)}°</dd></dl>
+ ${spark(d.id)}${l.adv?`<p class="adv">${l.adv}</p>`:''}`;
+}
+const DIRS=['北','北北東','東北','東北東','東','東南東','東南','南南東','南','南南西','西南','西南西','西','西北西','西北','北北西'];
+const dirName=v=>v==null?'風向不明':DIRS[Math.round(v/22.5)%16]+'風';
+
+const MN={st:'每個圓點是一個環境部空氣品質監測站，顏色代表該站的 AQI 等級。',surf:'用各測站數值以反距離加權法（IDW）推估測站之間的 AQI，只是估計，山區測站少，誤差較大。',county:'把同一縣市所有測站的 AQI 平均後上色，點選縣市看各站數值。'};
+function setMode(m){mode=m;document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));$('mnote').textContent=MN[m];$('vals').disabled=m==='county';
+ if(m==='county'&&sel&&sel.id)sel={county:sel.c};else if(m!=='county'&&sel&&sel.county)sel=null;render()}
+$('mode').onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)};
+$('vals').onchange=render;$('wind').onchange=render;
+$('tr').oninput=e=>{fi=+e.target.value;render()};
+$('now').onclick=()=>{stop();fi=F.length-1;$('tr').value=fi;render()};
+function stop(){if(timer){clearInterval(timer);timer=null;$('play').textContent='▶';$('play').setAttribute('aria-label','播放逐時變化')}}
+$('play').onclick=()=>{if(timer)return stop();if(fi>=F.length-1)fi=0;$('play').textContent='❚❚';$('play').setAttribute('aria-label','暫停');
+ timer=setInterval(()=>{if(fi>=F.length-1)return stop();fi++;$('tr').value=fi;render()},mode==='surf'?650:450)};
+$('tb').onclick=e=>{const r=e.target.closest('tr');if(r)pick(r.dataset.id)};
+$('tb').onkeydown=e=>{if(e.key==='Enter'){const r=e.target.closest('tr');if(r)pick(r.dataset.id)}};
+function pick(id){const s=ST.find(s=>s.id===id);if(!s)return;if(mode==='county')setMode('st');select(s);$('wrap').scrollIntoView({behavior:'smooth',block:'nearest'})}
+svg.on('click',()=>select(null));
+
+function intro(){
+ const f=F[F.length-1],ok=ST.filter(s=>aqiOf(s.id,f)!=null),bad=ok.filter(s=>aqiOf(s.id,f)>100).length;
+ const cs=d3.rollups(ok,v=>d3.mean(v,s=>aqiOf(s.id,f)),s=>s.c).sort((a,b)=>b[1]-a[1]);
+ $('intro').textContent=f?`${f.t} 全台 ${ok.length} 個測站中，有 ${bad} 站的 AQI 超過 100（對敏感族群不健康以上）。平均最高的縣市是${cs.slice(0,2).map(c=>c[0]).join('、')}，最低的是${cs.slice(-2).map(c=>c[0]).reverse().join('、')}。可切換呈現方式，或按 ▶ 播放最近 ${F.length} 小時的變化。`:'目前沒有空氣品質資料。';
+ $('demo').style.display=D.source==='SAMPLE'?'block':'none';
+ $('src').innerHTML=D.source==='MOENV'?`資料來源：環境部環境資料開放平臺「空氣品質指標(AQI)」（aqx_p_432），每小時自動更新。最後檢查 ${esc(D.updated)}（台灣時間）。配色：環境部空氣品質指標六級顏色（與美國環保署 AQI 相同）。`:'目前為示意資料。設定完成後資料來源為環境部環境資料開放平臺「空氣品質指標(AQI)」（aqx_p_432）。';
+}
+function load(){return fetch('data/aqi.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw r.status;return r.json()}).then(d=>{
+ const atEnd=!F.length||fi===F.length-1,cur=F[fi]&&F[fi].t;
+ D=d;ST=Object.entries(d.stations||{}).map(([id,s])=>({id,...s,c:tw(s.c)}));F=d.frames||[];
+ fi=atEnd?F.length-1:Math.max(0,F.findIndex(f=>f.t===cur));$('tr').max=Math.max(0,F.length-1);$('tr').value=fi;$('tr').disabled=F.length<2;
+ if(sel&&sel.id)sel=ST.find(s=>s.id===sel.id)||null;surfKey='';intro();render()})}
+fetch('counties.json').then(r=>r.json()).then(topo=>{
+ feats=topojson.feature(topo,topo.objects.counties).features;nation=topojson.feature(topo,topo.objects.nation);
+ setMode('st');draw();
+});
+load().catch(e=>{$('intro').textContent='空氣品質資料讀取失敗（'+e+'），請稍後重新整理。'});
+setInterval(()=>{if(!timer)load().catch(()=>{})},10*60*1000);
+let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{if(feats.length){surfKey='';draw()}},120)}).observe(wrap);
+}
+</script>
+</body></html>
