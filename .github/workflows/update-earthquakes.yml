@@ -60,6 +60,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add earthquake/data/earthquakes.json
           git commit -m "更新地震資料 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          # 空氣品質流程可能剛好也推送了，先合併再推
+          git pull --rebase origin "${{ github.ref_name }}"
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
@@ -72,6 +74,10 @@ jobs:
         github.event_name == 'workflow_dispatch' ||
         needs.update.outputs.changed == 'true')
     runs-on: ubuntu-latest
+    # 和空氣品質流程共用同一個排隊名稱，兩邊不會同時發布而互相衝突
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
