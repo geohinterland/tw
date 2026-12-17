@@ -6,8 +6,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a1622);--ink:light-dark(#10202e,#e8eef3);--mute:light-dark(#506373,#9fb1bf);--line:light-dark(#dbe3ea,#1f3346);--card:light-dark(#f3f6f9,#102233);--sea:light-dark(#0e3a5c,#071a2b);--land:light-dark(#efe4cc,#3a3a32);--border:light-dark(#b8a888,#6d6a58);--acc:#e63946}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--bg:#000;--ink:#f2f2f2;--mute:#9a9ca3;--line:#2a2b30;--card:#0c0c0e;--field:#1d1e23;--fieldline:#3a3b42;--acc:#e63946}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
 html,body{height:100%}
@@ -18,7 +17,7 @@ header p{font-size:14px}
 header p{margin:0;color:var(--mute);max-width:70ch}
 main{flex:1;min-height:0;display:grid;grid-template-columns:280px 470px minmax(0,1fr);gap:12px;padding:0 12px 12px}
 #c1,#c2{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:2px}
-#wrap{position:relative;background:#0b2a45;border-radius:10px;overflow:hidden;min-height:0;height:100%}
+#wrap{position:relative;background:#000;border:1px solid var(--line);border-radius:10px;overflow:hidden;min-height:0;height:100%}
 #list h2{font-size:17px;margin:0 0 8px}
 #list table{font-size:14px}#list th,#list td{padding:7px 5px}#list td:last-child{white-space:normal;min-width:7em}#list th small{font-size:11px}#list .pager{gap:6px;font-size:14px}#list .pager button{min-width:40px;padding:0 8px;font-size:18px}
 @media(max-width:1180px){html,body{height:auto}main{grid-template-columns:300px minmax(0,1fr);grid-template-areas:"map map" "c1 c2"}#wrap{grid-area:map;height:auto;aspect-ratio:8/7;max-height:85vh}#c1{grid-area:c1}#c2{grid-area:c2}#c1,#c2{overflow:visible}}
@@ -40,23 +39,24 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:280px 470px minmax(0
 @keyframes spin{to{transform:rotate(360deg)}}
 #map.many .eq .ring{display:none}#map.many .eq .core{filter:none}#map.many .eq .halo{mix-blend-mode:normal;opacity:.5}
 @media(prefers-reduced-motion:reduce){.eq .ring{animation:none;opacity:0}.eq.sel .selr{animation:none}}
-.legend .sym{background:#0b2a45;border-radius:8px;flex:none}
+.legend .sym{background:#000;border:1px solid var(--line);border-radius:8px;flex:none}
 .zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
-.zoom button{width:44px;height:44px;border-radius:8px;border:0;background:rgba(255,255,255,.92);color:#10202e;font:700 22px/1 system-ui;cursor:pointer}
-.zoom button:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,tr:focus-visible{outline:3px solid #ffb400;outline-offset:2px}
+.zoom button{width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:rgba(12,12,14,.86);color:#f2f2f2;font:700 22px/1 system-ui;cursor:pointer}
+.zoom button:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,tr:focus-visible{outline:2px solid #fff;outline-offset:1px}
 aside{display:grid;gap:14px}
-.box{background:var(--card);border-radius:10px;padding:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
 .box h2{font-size:17px;margin:0 0 10px}
 label{font-weight:500;display:block;margin-bottom:6px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 input[type=range]{flex:1;accent-color:var(--acc);height:44px}
-input[type=number]{width:80px;font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-select{font-size:16px;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%;min-height:44px}
+input[type=number]{width:80px;font-size:16px;padding:8px;border-radius:9px;border:1px solid var(--fieldline);background:var(--field);color:var(--ink)}
+select{font-size:16px;padding:9px 10px;border-radius:9px;border:1px solid var(--fieldline);background:var(--field);color:var(--ink);width:100%;min-height:44px}
 .mchk{display:grid;gap:2px}.mchk label{display:flex;align-items:center;gap:10px;font-weight:400;margin:0;min-height:36px;cursor:pointer}.mchk input{width:20px;height:20px;accent-color:var(--acc);margin:0}.mchk .c{margin-left:auto;color:var(--mute);font-size:14px}
 .pager{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:12px;font-size:15px}.pager button{min-height:40px;min-width:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}.pager button:disabled{opacity:.4;cursor:default}.pager select{width:auto;min-height:40px;padding:6px 8px}
 .presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .presets button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
-.presets button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.presets button[aria-pressed=true]{background:#f2f2f2;border-color:#f2f2f2;color:#000;font-weight:700}
+.presets button:hover,.pager button:not(:disabled):hover{background:#ffffff12}
 .legend{display:grid;gap:6px;font-size:14px}
 .legend .it{display:flex;align-items:center;gap:10px}
 .legend svg{flex:none}
@@ -70,17 +70,17 @@ select{font-size:16px;padding:9px 10px;border-radius:8px;border:1px solid var(--
 table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 th{color:var(--mute);font-weight:500}
-tbody tr{cursor:pointer}tbody tr:hover,tbody tr.sel{background:var(--card)}
+tbody tr{cursor:pointer}tbody tr:hover{background:#ffffff0d}tbody tr.sel{background:#ffffff1a}
 td.m{font-weight:700}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
 footer{color:var(--mute);font-size:12px;padding:0 4px 4px}
-footer a{color:inherit}
-#tip{position:absolute;pointer-events:none;background:rgba(10,22,34,.92);color:#fff;padding:6px 9px;border-radius:6px;font-size:13px;display:none;white-space:nowrap}
+footer a{color:#cfd2d8}
+#tip{position:absolute;pointer-events:none;background:rgba(12,12,14,.92);border:1px solid var(--line);color:#fff;padding:6px 9px;border-radius:6px;font-size:13px;display:none;white-space:nowrap}
 @media(max-width:600px){table{font-size:13px}th,td{padding:7px 6px}}
 </style></head><body>
 <header>
 <h1>台灣地震互動式地圖</h1>
-<p id="intro">台灣位在歐亞板塊與菲律賓海板塊的交界帶。地震資料載入中…</p>
+<p id="intro">地震資料載入中…</p>
 </header>
 <main>
 <aside id="c1">
@@ -147,7 +147,7 @@ $('zout').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.6);
 $('zreset').onclick=()=>svg.transition().duration(300).call(zoom.transform,d3.zoomIdentity);
 function countyOf(q){const f=feats.find(f=>d3.geoContains(f,[q.lon,q.lat]));return f?f.properties.COUNTYNAME.replace(/^台/,'臺'):null}
 const MB=[{lo:6,hi:99,t:'M 6.0 以上'},{lo:5,hi:6,t:'M 5.0 – 5.9'},{lo:4,hi:5,t:'M 4.0 – 4.9'},{lo:3,hi:4,t:'M 3.0 – 3.9'},{lo:0,hi:3,t:'未滿 M 3.0'}];
-$('mbox').innerHTML=MB.map((b,i)=>`<label><input type="checkbox" value="${i}" checked>${b.t}<span class="c" id="mc${i}"></span></label>`).join('');
+$('mbox').innerHTML=MB.map((b,i)=>`<label><input type="checkbox" value="${i}"${b.lo>=5?' checked':''}>${b.t}<span class="c" id="mc${i}"></span></label>`).join('');
 let want=Infinity,firstLoad=true;
 const mOn=()=>[...document.querySelectorAll('#mbox input:checked')].map(c=>MB[+c.value]);
 const inYear=()=>{const y=$('yr').value;return Q.filter(q=>!y||q.t.startsWith(y))};
@@ -220,7 +220,7 @@ $('tb').onkeydown=e=>{if(e.key==='Enter'){const r=e.target.closest('tr');if(r)se
 svg.on('click',()=>{select(null)});
 
 function intro(){const n=Q.length,cwa=META.source==='CWA',first=n?Q[n-1].t.slice(0,10):'',east=Q.filter(q=>q.lon>=121.5).length,nc=Q.filter(q=>q.cat).length;
- $('intro').textContent=n?`台灣位在歐亞板塊與菲律賓海板塊的交界帶。下圖收錄 ${first} 以來${cwa?'中央氣象署的 '+n+' 筆地震資料':'台灣及周邊海域 '+n+' 起規模 4.5 以上的地震'}，其中 ${east} 起發生在東經 121.5 度以東。可依年份與規模篩選、調整筆數，再點選光點看震央、深度與規模。`:'目前沒有地震資料。';
+ $('intro').textContent=n?`本地圖收錄 ${first} 以來${cwa?'中央氣象署的 '+n+' 筆地震資料':'台灣及周邊海域 '+n+' 起規模 4.5 以上的地震'}，其中 ${east} 起發生在東經 121.5 度以東。可依年份與規模篩選、調整筆數，再點選光點看震央、深度與規模。`:'目前沒有地震資料。';
  $('src').textContent=cwa?`資料來源：中央氣象署開放資料平台（${(META.datasets||[]).includes('E-A0016-001')?'顯著有感及小區域有感地震報告':'顯著有感地震報告'}，每 10 分鐘自動檢查更新）${nc?`；以及中央氣象署地震目錄（GDMS，規模 ML 3.0 以上，共 ${nc} 筆，沒有震度資料）`:''}。規模皆為芮氏規模 ML。最後更新 ${META.updated||''}（台灣時間）。`:`資料來源：美國地質調查所（USGS）地震目錄（範例資料，設定好氣象署金鑰後會自動換成氣象署資料）。`;}
 function loadQuakes(){return fetch('data/earthquakes.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw r.status;return r.json()}).then(j=>{
  const keep=sel&&sel.no;META=j;Q=(j.quakes||[]).slice().sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);Q.forEach((q,i)=>q.id=i);
