@@ -13,6 +13,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: read # 發布步驟要能讀到這次執行上傳的網頁檔
 
 concurrency:
   group: air
@@ -54,20 +55,15 @@ jobs:
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
-  deploy:
+  # 先把網頁打包上傳（GitHub 官方範本的寫法：打包和發布分成兩個 job，
+  # 放在同一個 job 時偶爾會發生「No artifacts named github-pages」的錯誤）
+  build:
     needs: update
     if: >-
       !cancelled() && (
         github.event_name == 'workflow_dispatch' ||
         needs.update.outputs.changed == 'true')
     runs-on: ubuntu-latest
-    # 和地震流程共用同一個排隊名稱，兩邊不會同時發布而互相衝突
-    concurrency:
-      group: pages-deploy
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,6 +71,18 @@ jobs:
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: . # 發布整個 repo
+          path: . # 發布整個 repo，之後放的其他資料夾也會一起上線
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    # 地震和空氣品質兩個流程共用同一個排隊名稱，不會同時發布而互相衝突
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
