@@ -16,8 +16,7 @@ h1{font-size:clamp(26px,4.2vw,44px);line-height:1.1;margin:0 0 8px;font-weight:9
 header p{margin:0;color:var(--mute);max-width:70ch}
 main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
-#wrap{position:relative;background:#0b2a45;border-radius:10px;overflow:hidden;aspect-ratio:4/5;max-height:82vh;width:100%}
-@media(max-width:860px){#wrap{max-height:none}}
+#wrap{position:relative;background:#0b2a45;border-radius:10px;overflow:hidden;aspect-ratio:8/7;width:100%}
 #map{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 .county{fill:#fff;fill-opacity:0;stroke:#fff;stroke-opacity:.9;stroke-width:.9;vector-effect:non-scaling-stroke;transition:fill .2s}
 .county.hit{fill:#ffd166;fill-opacity:.55}
@@ -48,6 +47,7 @@ input[type=range]{flex:1;accent-color:var(--acc);height:44px}
 input[type=number]{width:80px;font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 select{font-size:16px;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%;min-height:44px}
 .mchk{display:grid;gap:2px}.mchk label{display:flex;align-items:center;gap:10px;font-weight:400;margin:0;min-height:36px;cursor:pointer}.mchk input{width:20px;height:20px;accent-color:var(--acc);margin:0}.mchk .c{margin-left:auto;color:var(--mute);font-size:14px}
+.pager{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:12px;font-size:15px}.pager button{min-height:40px;min-width:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}.pager button:disabled{opacity:.4;cursor:default}.pager select{width:auto;min-height:40px;padding:6px 8px}
 .presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .presets button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
 .presets button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -107,7 +107,7 @@ footer a{color:inherit}
 </aside>
 </main>
 <section><h2 id="lt">目前顯示的地震</h2>
-<div class="scroll"><table><thead><tr><th>時間（台灣）</th><th>規模</th><th>深度</th><th>最大震度</th><th>震央位置</th></tr></thead><tbody id="tb"></tbody></table></div><p id="tbnote" style="color:var(--mute);font-size:14px;margin:8px 0 0"></p></section>
+<div class="scroll"><table><thead><tr><th>時間（台灣）</th><th>規模</th><th>深度</th><th>最大震度</th><th>震央位置</th></tr></thead><tbody id="tb"></tbody></table></div><nav id="pager" class="pager" aria-label="表格分頁"></nav></section>
 <footer><span id="src">資料來源：中央氣象署開放資料平台。</span>衛星底圖：Esri World Imagery（Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community），以靜態影像供課堂教學使用。縣市界：<a href="https://github.com/dkaoster/taiwan-atlas">taiwan-atlas</a>（內政部國土測繪中心圖資）。</footer>
 <script src="d3.min.js"></script><script src="topojson-client.min.js"></script>
 <script>
@@ -127,7 +127,8 @@ document.getElementById('lgsize').innerHTML='<div style="font-weight:500">光點
 document.getElementById('lgdepth').innerHTML='<div style="font-weight:500">顏色＝震源深度</div>'+DP.slice(0,3).map(d=>`<div class="it"><span class="sw" style="background:${d.c}"></span>${d.t}</div>`).join('');
 const svg=d3.select('#map'),wrap=$('wrap'),tip=$('tip');
 const gRoot=svg.append('g'),gSat=gRoot.append('image').attr('href','sat.jpg').attr('preserveAspectRatio','none'),gLand=gRoot.append('g'),gLab=gRoot.append('g'),gEq=gRoot.append('g');
-const ext={type:'Feature',geometry:{type:'MultiPoint',coordinates:[[118.25,20.95],[123.1,26.45]]}};
+const IMG=[[117.7734375,26.431228064506435],[126.2109375,19.642587534013032]]; // sat.jpg 涵蓋範圍
+const ext={type:'Feature',geometry:{type:'MultiPoint',coordinates:[[118,20],[126,26]]}};
 let proj=d3.geoMercator(),path=d3.geoPath(proj),feats=[],k=1,sel=null,shown=[];
 const place=d=>{const p=proj([d.lon,d.lat]);return `translate(${p[0]},${p[1]}) scale(${1/Math.sqrt(k)})`};
 const zoom=d3.zoom().scaleExtent([1,8]).on('zoom',e=>{k=e.transform.k;gRoot.attr('transform',e.transform);gEq.selectAll('g.eq').attr('transform',place);gLab.attr('font-size',null).selectAll('text').style('font-size',d=>(d.fs/k)+'px')});
@@ -144,8 +145,8 @@ const inYear=()=>{const y=$('yr').value;return Q.filter(q=>!y||q.t.startsWith(y)
 function pool(){const on=mOn();return inYear().filter(q=>on.some(b=>q.m>=b.lo&&q.m<b.hi))}
 function pick(){const n=+$('n').value,o=$('ord').value;const a=pool();if(o==='mag')a.sort((x,y)=>y.m-x.m||y.id-x.id||0);return a.slice(0,n)}
 function fitProj(w,h){
- const C=[120.94,23.7];proj.center(C).translate([0,0]).scale(1);
- const e0=proj([118.25,26.45]),e1=proj([123.1,20.95]),i0=proj([118.125,27.0591]),i1=proj([123.75,19.3111]);
+ const C=[122,23.0334];proj.center(C).translate([0,0]).scale(1);
+ const e0=proj([118,26]),e1=proj([126,20]),i0=proj(IMG[0]),i1=proj(IMG[1]);
  const s1=Math.min((w-24)/(2*Math.max(-e0[0],e1[0])),(h-24)/(2*Math.max(-e0[1],e1[1])));
  const s2=Math.max(w/(2*Math.min(-i0[0],i1[0])),h/(2*Math.min(-i0[1],i1[1])));
  proj.scale(Math.max(s1,s2)).translate([w/2,h/2]);
@@ -153,15 +154,15 @@ function fitProj(w,h){
 function draw(){
  const w=wrap.clientWidth,h=wrap.clientHeight;svg.attr('viewBox',`0 0 ${w} ${h}`);
  fitProj(w,h);zoom.translateExtent([[0,0],[w,h]]).extent([[0,0],[w,h]]);
- const a=proj([118.125,27.0591]),b=proj([123.75,19.3111]);
+ const a=proj(IMG[0]),b=proj(IMG[1]);
  gSat.attr('x',a[0]).attr('y',a[1]).attr('width',b[0]-a[0]).attr('height',b[1]-a[1]);
  gLand.selectAll('path').data(feats).join('path').attr('class','county').attr('d',path);
- const L=[{t:'臺灣海峽',p:[119.45,24.25],fs:14,c:'sealabel'},{t:'太平洋',p:[122.6,22.4],fs:16,c:'sealabel'},{t:'菲律賓海板塊 →',p:[122.55,23.1],fs:12,c:'sealabel'},{t:'← 歐亞板塊',p:[119.75,24.9],fs:12,c:'sealabel'}];
+ const L=[{t:'臺灣海峽',p:[119.45,24.25],fs:14,c:'sealabel'},{t:'太平洋',p:[124.6,21.6],fs:16,c:'sealabel'},{t:'菲律賓海板塊 →',p:[123.4,23.4],fs:12,c:'sealabel'},{t:'← 歐亞板塊',p:[119.75,24.9],fs:12,c:'sealabel'}];
  gLab.selectAll('text').data(L).join('text').attr('class',d=>d.c).attr('x',d=>proj(d.p)[0]).attr('y',d=>proj(d.p)[1]).attr('text-anchor','middle').style('font-size',d=>(d.fs/k)+'px').text(d=>d.t);
  render();
 }
 const locOf=d=>{if(d.loc)return d.loc;if(d._c===undefined&&feats.length)d._c=countyOf(d)||'';return d._c?d._c+'（地震目錄）':'臺灣附近海域（地震目錄）'};
-const MAXROWS=300;
+const PER=10;let page=0;
 function render(){
  shown=pick();
  const byR=[...shown].sort((a,b)=>b.m-a.m);
@@ -173,10 +174,16 @@ function render(){
  if(sel&&!shown.some(s=>s.id===sel.id)){sel=null;showDetail()}
  const fy=$('yr').value,on=mOn(),fm=on.length===MB.length?'':on.length?on.map(b=>b.t).join('、'):'未勾選規模';
  $('lt').textContent=`目前顯示的 ${shown.length} 筆地震（${[fy?fy+' 年':'',fm,$('ord').value==='mag'?'依規模排序':'依時間排序'].filter(Boolean).join('・')}）`;
- $('tb').innerHTML=shown.length?'':'<tr><td colspan="5" style="color:var(--mute)">沒有符合條件的地震，請調整年份或勾選規模。</td></tr>';svg.classed('many',shown.length>300);$('tbnote').textContent=shown.length>MAXROWS?`列表只列出前 ${MAXROWS} 筆，地圖上顯示全部 ${shown.length} 筆。`:'';if(shown.length)$('tb').innerHTML=shown.slice(0,MAXROWS).map(d=>`<tr tabindex="0" data-id="${d.id}"${sel&&sel.id===d.id?' class="sel"':''}><td>${esc(d.t)}</td><td class="m"><span class="dot" style="background:${cOf(d.d)}"></span>${d.m.toFixed(1)}</td><td>${d.d} 公里</td><td>${esc(d.mi||'—')}</td><td>${esc(locOf(d))}</td></tr>`).join('');
+ svg.classed('many',shown.length>300);drawTable();
  [...document.querySelectorAll('#pre button')].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.n===shown.length)));
 }
-function select(d){sel=d;gLand.selectAll('path').classed('hit',f=>d&&d3.geoContains(f,[d.lon,d.lat]));gEq.selectAll('g.eq').classed('sel',c=>d&&c.id===d.id);gEq.selectAll('g.eq.sel').raise();
+function drawTable(){
+ const n=shown.length,pages=Math.max(1,Math.ceil(n/PER));page=Math.min(Math.max(0,page),pages-1);
+ $('tb').innerHTML=n?shown.slice(page*PER,page*PER+PER).map(d=>`<tr tabindex="0" data-id="${d.id}"${sel&&sel.id===d.id?' class="sel"':''}><td>${esc(d.t)}</td><td class="m"><span class="dot" style="background:${cOf(d.d)}"></span>${d.m.toFixed(1)}</td><td>${d.d} 公里</td><td>${esc(d.mi||'—')}</td><td>${esc(locOf(d))}</td></tr>`).join(''):'<tr><td colspan="5" style="color:var(--mute)">沒有符合條件的地震，請調整年份或勾選規模。</td></tr>';
+ $('pager').innerHTML=n>PER?`<button data-p="first" ${page?'':'disabled'} aria-label="第一頁">«</button><button data-p="prev" ${page?'':'disabled'}>上一頁</button><span>第 <select id="pgsel" aria-label="選擇頁數">${Array.from({length:pages},(_,i)=>`<option value="${i}"${i===page?' selected':''}>${i+1}</option>`).join('')}</select> / ${pages} 頁（共 ${n} 筆）</span><button data-p="next" ${page<pages-1?'':'disabled'}>下一頁</button><button data-p="last" ${page<pages-1?'':'disabled'} aria-label="最後一頁">»</button>`:'';
+}
+function goPage(p){page=p;drawTable()}
+function select(d){sel=d;if(d){const i=shown.findIndex(s=>s.id===d.id);if(i>=0&&Math.floor(i/PER)!==page){page=Math.floor(i/PER);drawTable()}}gLand.selectAll('path').classed('hit',f=>d&&d3.geoContains(f,[d.lon,d.lat]));gEq.selectAll('g.eq').classed('sel',c=>d&&c.id===d.id);gEq.selectAll('g.eq.sel').raise();
  document.querySelectorAll('#tb tr').forEach(r=>r.classList.toggle('sel',d&&+r.dataset.id===d.id));showDetail()}
 function showDetail(){const d=sel,el=$('detail');
  if(!d){el.innerHTML='<h2>地震資料</h2><p class="empty">點選地圖上的光點或下方列表中的一筆地震。</p>';gLand.selectAll('path').classed('hit',false);return}
@@ -190,13 +197,15 @@ function showDetail(){const d=sel,el=$('detail');
  <dt>地震規模</dt><dd>${d.m.toFixed(1)}</dd>${META.source==='CWA'?`<dt>資料類型</dt><dd>${d.cat?'地震目錄（無震度資料）':d.small?'小區域有感地震報告':'顯著有感地震報告'}</dd>`:''}${d.mi?`<dt>最大震度</dt><dd>${esc(d.mi)}</dd>`:''}${d.areas&&d.areas.length?`<dt>各地震度</dt><dd>${d.areas.map(a=>esc(a[0])+' '+esc(a[1])).join('、')}</dd>`:''}</dl>${d.web&&/^https:\/\//.test(d.web)?`<p style="margin:10px 0 0;font-size:14px"><a href="${esc(d.web)}" target="_blank" rel="noopener" style="color:inherit">氣象署地震報告 ↗</a></p>`:''}`}
 function setupCount(){const N=pool().length,P=[...new Set([10,20,40].filter(n=>n<N).concat(N>0?[N]:[]))];$('pre').innerHTML=P.map(n=>`<button data-n="${n}">${n===N?'全部 '+N:n+' 筆'}</button>`).join('');$('nr').max=Math.max(N,1);$('n').max=Math.max(N,1);$('nr').disabled=$('n').disabled=!N;const v=N?Math.min(want,N):0;$('n').value=v;$('nr').value=v;$('fcount').textContent=`符合條件的地震共 ${N} 筆`;const yq=inYear();MB.forEach((b,i)=>$('mc'+i).textContent=yq.filter(q=>q.m>=b.lo&&q.m<b.hi).length+' 筆')}
 function years(){const ys=[...new Set(Q.map(q=>q.t.slice(0,4)))].sort().reverse(),cur=$('yr').value;$('yr').innerHTML='<option value="">全部年份</option>'+ys.map(y=>`<option value="${y}">${y} 年（${Q.filter(q=>q.t.startsWith(y)).length} 筆）</option>`).join('');$('yr').value=firstLoad?(ys[0]||''):ys.includes(cur)?cur:'';firstLoad=false}
-function refilter(){setupCount();if(feats.length)render()}
+function refilter(){page=0;setupCount();if(feats.length)render()}
 $('pre').onclick=e=>{const b=e.target.closest('button');if(b)setN(+b.dataset.n)};
-function setN(v){const N=pool().length;v=Math.max(1,Math.min(N||1,Math.round(v)||1));want=v>=N?Infinity:v;$('n').value=v;$('nr').value=v;render()}
+function setN(v){const N=pool().length;v=Math.max(1,Math.min(N||1,Math.round(v)||1));want=v>=N?Infinity:v;page=0;$('n').value=v;$('nr').value=v;render()}
 $('nr').oninput=e=>setN(e.target.value);$('n').onchange=e=>setN(e.target.value);
-$('ord').onchange=render;
+$('ord').onchange=()=>{page=0;render()};
 $('yr').onchange=refilter;
 $('mbox').onchange=refilter;
+$('pager').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=b.dataset.p,last=Math.ceil(shown.length/PER)-1;goPage(p==='first'?0:p==='prev'?page-1:p==='next'?page+1:last)};
+$('pager').onchange=e=>{if(e.target.id==='pgsel')goPage(+e.target.value)};
 $('tb').onclick=e=>{const r=e.target.closest('tr');if(r)select(Q[+r.dataset.id])};
 $('tb').onkeydown=e=>{if(e.key==='Enter'){const r=e.target.closest('tr');if(r)select(Q[+r.dataset.id])}};
 svg.on('click',()=>{select(null)});
