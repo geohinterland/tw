@@ -413,7 +413,7 @@ function setWind(){
 function stationField(af){
  const pts=AST.map(s=>{const r=arow(s.id,af);if(!r||r[12]==null||r[13]==null)return null;const a=r[13]*Math.PI/180;return{x:s.lon,y:s.lat,u:-r[12]*Math.sin(a),v:-r[12]*Math.cos(a)}}).filter(Boolean);
  if(pts.length<3)return null;
- const g={lon0:117.8,lat0:20.6,step:.2,nx:37,ny:33},u=[],v=[];
+ const g={lon0:116,lat0:19.5,step:.25,nx:41,ny:33},u=[],v=[];
  for(let j=0;j<g.ny;j++)for(let i=0;i<g.nx;i++){const lo=g.lon0+i*g.step,la=g.lat0+j*g.step;let sw=0,su=0,sv=0;
   for(const p of pts){const d2=((p.x-lo)*.92)**2+(p.y-la)**2+1e-4,w=1/(d2*d2);sw+=w;su+=w*p.u;sv+=w*p.v}u.push(su/sw);v.push(sv/sw)}
  return{...g,u,v,s:1};
