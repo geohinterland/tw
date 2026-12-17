@@ -1,6 +1,6 @@
 # 這個檔案必須放在 repo 最外層的 .github/workflows/ 裡，GitHub 才找得到
 # 空氣品質地圖放在 repo 的 air/ 資料夾
-name: 更新空氣品質資料並發布網頁
+name: 更新空氣品質與天氣資料並發布網頁
 
 on:
   schedule:
@@ -38,18 +38,37 @@ jobs:
           KEEP_DAYS: "3" # 網頁可以播放最近幾天的逐時變化
         run: python air/scripts/update_aqi.py
 
+      - name: 向中央氣象署抓氣溫與雨量（沿用地震地圖的 CWA_API_KEY）
+        continue-on-error: true # 抓不到時，空氣品質照樣更新
+        env:
+          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
+          KEEP_DAYS: "3"
+        run: python air/scripts/update_weather.py
+
+      - name: 向 Open-Meteo 抓風場網格（有新的一小時、手動執行或還沒有風場檔時才抓）
+        continue-on-error: true # 風場抓不到時，空氣品質照樣更新
+        env:
+          KEEP_DAYS: "3"
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ ! -f air/data/wind.json ] \
+             || grep -q '"source":"SAMPLE"' air/data/wind.json || ! git diff --quiet -- air/data/aqi.json; then
+            python air/scripts/update_wind.py
+          else
+            echo "空氣品質沒有新的一小時，風場這次不抓。"
+          fi
+
       - name: 有新資料才提交
         id: commit
         run: |
-          if git diff --quiet -- air/data/aqi.json; then
+          if git diff --quiet -- air/data/aqi.json air/data/wind.json air/data/weather.json; then
             echo "沒有新資料，不提交。"
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add air/data/aqi.json
-          git commit -m "更新空氣品質資料 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          git add air/data/aqi.json air/data/wind.json air/data/weather.json
+          git commit -m "更新空氣品質與天氣資料 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
           # 地震流程可能剛好也推送了，先合併再推
           git pull --rebase origin "${{ github.ref_name }}"
           git push
