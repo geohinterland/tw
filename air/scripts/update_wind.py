@@ -4,7 +4,7 @@
 
 Open-Meteo 是免費、免金鑰的國際氣象資料服務，整合各國氣象機構的數值模式
 （包含 ECMWF、日本氣象廳、美國 NOAA GFS 等）。非商業用途免費。
-網格：東經 117.8–125.0 度、北緯 20.6–27.0 度，每 0.4 度一點，共 323 點。
+網格：東經 116–126 度、北緯 19.5–27.5 度，每 0.5 度一點，共 357 點，涵蓋整張地圖。
 保留最近 3 天到現在這個小時的逐時資料，和空氣品質資料的時間對齊。
 
 只用 Python 標準函式庫，不需要安裝任何套件，也不需要金鑰。
@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 API = "https://api.open-meteo.com/v1/forecast"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "wind.json")
 TW = timezone(timedelta(hours=8))
-LON0, LAT0, STEP, NX, NY = 117.8, 20.6, 0.4, 19, 17
+LON0, LAT0, STEP, NX, NY = 116.0, 19.5, 0.5, 21, 17
 BATCH = 100
 PAST_DAYS = int(os.environ.get("KEEP_DAYS", "3") or 3)
 
